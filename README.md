@@ -4,6 +4,14 @@ A local backend project for accepting events, delivering signed webhooks to inde
 
 The platform includes an authenticated dashboard, per-destination delivery timelines, synthetic event creation, and dead-delivery replay controls. Docker Compose runs the API, worker, PostgreSQL, and two synthetic receivers locally. Real process-crash tests, reproducible failure scenarios, and a finite benchmark document its behavior; see the [release checklist](docs/release-checklist.md) and [deployment plan](docs/deployment-plan.md). The current configuration supports one operator and fixed destinations.
 
+## Watch the outage demo
+
+Fulfillment returns HTTP 503 while notification keeps delivering. Watch both queues recover, then follow the 503 count into the affected events and open a real attempt timeline.
+
+[![Delivery activity dashboard during the outage walkthrough](artifacts/demo/webhook-outage-walkthrough/outage-poster.jpg)](artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.mp4)
+
+[Download the captioned MP4](artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.mp4) · [Run the same drill locally](docs/demo.md#destination-outage-under-traffic)
+
 ## What it does
 
 Imagine a shop confirms an order. Fulfillment needs a packing record, while notification needs a notification record. The API accepts one event, stores a delivery for each requested destination, and lets workers deliver them independently. Demo receivers write synthetic database effects; no real messages, shipments, or payments occur.

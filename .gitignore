@@ -65,3 +65,9 @@ artifacts/demo/recording-20261112T085211Z-89697/*
 /coverage.out
 /web/node_modules/
 /web/dist/
+!/artifacts/demo/webhook-outage-walkthrough/
+/artifacts/demo/webhook-outage-walkthrough/*
+!/artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.mp4
+!/artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.vtt
+!/artifacts/demo/webhook-outage-walkthrough/outage-poster.jpg
+!/artifacts/demo/webhook-outage-walkthrough/outage-transcript.txt

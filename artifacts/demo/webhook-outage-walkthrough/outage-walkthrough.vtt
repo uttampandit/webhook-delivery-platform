@@ -1,0 +1,33 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:03.476
+WEBHOOK DELIVERY & REPLAY
+One order event goes to two independent destinations.
+
+00:00:03.476 --> 00:00:05.790
+OUTAGE
+Fulfillment starts returning HTTP 503. Notification stays available.
+
+00:00:05.790 --> 00:00:09.650
+OUTAGE
+Fulfillment builds a backlog while notification acknowledges events.
+
+00:00:09.650 --> 00:00:14.690
+RECOVERY
+Fulfillment is restored. Both backlogs clear and both destinations acknowledge 16 events.
+
+00:00:14.690 --> 00:00:17.445
+INVESTIGATE
+Click HTTP 503 to open the affected events from this five-minute snapshot.
+
+00:00:17.445 --> 00:00:23.499
+FILTERED HISTORY
+8 failed attempts affected eight events. The event list and attempt history stay available after recovery.
+
+00:00:23.499 --> 00:00:30.040
+ATTEMPT TIMELINE
+The first request received 503. A later retry received 204 and acknowledged delivery.
+
+00:00:30.040 --> 00:00:34.043
+RUN LOCALLY
+Go, PostgreSQL, React, and Docker Compose. Follow the demo steps in the repository.

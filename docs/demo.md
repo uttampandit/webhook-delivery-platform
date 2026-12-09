@@ -61,6 +61,8 @@ The trade-off is that demo scenarios and their event/attempt/effect records rema
 
 ## Destination outage under traffic
 
+The recorded walkthrough follows a real local drill through the live dashboard, a 503-filtered event list, and the subsequent acknowledgment in the delivery timeline. The [captioned MP4](../artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.mp4), [caption file](../artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.vtt), and [unedited command transcript](../artifacts/demo/webhook-outage-walkthrough/outage-transcript.txt) capture the same run.
+
 From a healthy local Compose stack, run:
 
 ```sh
