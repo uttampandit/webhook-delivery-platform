@@ -121,6 +121,7 @@ type publishResponse struct {
 
 type eventDetail struct {
 	ID         string          `json:"id"`
+	CreatedAt  time.Time       `json:"created_at"`
 	Deliveries []eventDelivery `json:"deliveries"`
 }
 
@@ -129,6 +130,7 @@ type eventDelivery struct {
 	OperationID            string         `json:"operation_id"`
 	DestinationCode        string         `json:"destination_code"`
 	Status                 string         `json:"status"`
+	ConfirmedAt            *time.Time     `json:"confirmed_at"`
 	CycleNo                int            `json:"cycle_no"`
 	CycleAttemptCount      int            `json:"cycle_attempt_count"`
 	LifetimeAttemptCount   int            `json:"lifetime_attempt_count"`

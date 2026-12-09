@@ -189,6 +189,11 @@ func (c *Client) execute(ctx context.Context, args []string) (any, error) {
 			return nil, errInput
 		}
 		return c.run(ctx)
+	case "outage-drill":
+		if len(args) != 1 {
+			return nil, errInput
+		}
+		return c.runOutageDrill(ctx)
 	}
 	return nil, errInput
 }

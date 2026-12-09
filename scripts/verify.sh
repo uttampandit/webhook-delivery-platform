@@ -119,6 +119,8 @@ make test-crash
 unset GOFLAGS
 
 make demo
+docker compose exec -T api /app/democtl outage-drill > "$scratch_dir/outage-drill.json"
+printf '%s\n' 'Destination outage drill passed.'
 make compose-smoke
 make down
 make up

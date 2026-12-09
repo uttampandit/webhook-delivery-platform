@@ -58,3 +58,15 @@ The actual 2026-11-12 output is saved in the [Task19 crash test log](../artifact
 Verified on macOS 27.2, Apple arm64 (`Mac17,3`), 10 CPU cores and 16 GiB host memory, with Docker Engine 29.9.2 and Compose 5.6.1, Go 1.27.3, Node 26.13.0 and npm 11.20.0. Compose ran the pinned PostgreSQL 17.11 image. The walkthrough uses real retry backoff and can take longer when the worker or local machine is slow. It does not make a benchmark claim.
 
 The trade-off is that demo scenarios and their event/attempt/effect records remain in the database so the reports can point to durable evidence. Repeated demos use new IDs and grow the local volume; `make demo` never cleans it up.
+
+## Destination outage under traffic
+
+From a healthy local Compose stack, run:
+
+```sh
+docker compose exec -T api /app/democtl outage-drill > outage-drill.json
+```
+
+Each run creates a fresh internal scenario and sends eight synthetic events at a paced interval while fulfillment returns HTTP 503. It waits for notification to acknowledge those events and checks the receiver's persisted request and effect counts. It then restores fulfillment and sends eight more events while the worker can retry the first cohort. The command has a two-minute deadline and exits nonzero if an observation or reconciliation fails.
+
+The JSON report shows the status and attempts observed during the outage, per-destination acknowledgment latency derived from PostgreSQL timestamps, and persisted receiver totals. The reported backlog clearance time is measured from the acknowledged restore to the observation that the entire outage cohort succeeded. It includes the second cohort's send time and polling overhead. Deliveries that exhaust before recovery require explicit replay, which the report counts. These are small, paced local cohorts. A 503 response exercises retries and recovery from rejection. A slow receiver that occupies worker slots requires a separate drill.
