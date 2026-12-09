@@ -1,0 +1,61 @@
+import { act, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { apiClient } from "../api/apiClient";
+import type { DestinationActivityDto, DestinationActivitySnapshotDto } from "../api/dto";
+import { DestinationActivity } from "./DestinationActivity";
+
+const timestamp = "2026-12-09T09:00:00Z";
+const empty: DestinationActivityDto = {
+  code: "fulfillment", backlog: 0, oldest_backlog_ms: null, exhausted: 0,
+  acknowledged: 0, ack_latency_p95_ms: null, last_acknowledged_at: null,
+};
+const acknowledged = {
+  acknowledged: 8, ack_latency_p95_ms: 250, last_acknowledged_at: timestamp,
+};
+function snapshot(...items: DestinationActivityDto[]): DestinationActivitySnapshotDto {
+  return { sampled_at: timestamp, window_seconds: 300, items };
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+it("shows the outage, preserves the last reading on error, and shows recovery after a retry", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(apiClient, "getDestinationActivity")
+    .mockResolvedValueOnce(snapshot(
+      { ...empty, backlog: 8, oldest_backlog_ms: 9_000, exhausted: 1 },
+      { ...empty, ...acknowledged, code: "notification" },
+    ))
+    .mockRejectedValueOnce(new Error("unavailable"))
+    .mockResolvedValueOnce(snapshot(
+      { ...empty, ...acknowledged },
+      { ...empty, ...acknowledged, code: "notification" },
+    ));
+  render(<DestinationActivity />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  const fulfillment = within(screen.getByRole("region", { name: "fulfillment delivery activity" }));
+  const notification = within(screen.getByRole("region", { name: "notification delivery activity" }));
+  expect(fulfillment.getByText("9.0 s")).toBeTruthy();
+  expect(notification.getByText("250 ms")).toBeTruthy();
+
+  await act(() => vi.advanceTimersByTimeAsync(2_000));
+  expect(screen.getByText("Refresh failed. Showing the last available snapshot.")).toBeTruthy();
+  expect(fulfillment.getByText("9.0 s")).toBeTruthy();
+
+  await act(() => vi.advanceTimersByTimeAsync(4_000));
+  expect(screen.queryByText(/Refresh failed/)).toBeNull();
+  expect(fulfillment.queryByText("9.0 s")).toBeNull();
+  expect(fulfillment.getByText("250 ms")).toBeTruthy();
+});
+
+it("shows an empty state when there are no configured destinations", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(apiClient, "getDestinationActivity").mockResolvedValue(snapshot());
+  render(<DestinationActivity />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(screen.getByText("No destinations are configured.")).toBeTruthy();
+});

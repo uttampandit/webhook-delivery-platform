@@ -1,3 +1,19 @@
+export type DestinationActivityDto = {
+  code: string;
+  backlog: number;
+  oldest_backlog_ms: number | null;
+  exhausted: number;
+  acknowledged: number;
+  ack_latency_p95_ms: number | null;
+  last_acknowledged_at: string | null;
+};
+
+export type DestinationActivitySnapshotDto = {
+  sampled_at: string;
+  window_seconds: number;
+  items: DestinationActivityDto[];
+};
+
 export type DestinationDto = {
   id: string;
   code: string;

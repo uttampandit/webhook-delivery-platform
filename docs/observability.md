@@ -25,3 +25,9 @@ Gauge refresh runs every 15 seconds with a one-second context and a dedicated on
 Runtime counters reset on process restart and may miss activity at crash or ambiguous-commit boundaries. A worker counter describes only outcomes that worker process observed; it is not proof of receiver-side effects. Use PostgreSQL event, delivery, attempt, replay, and receiver request/effect tables as the durable audit record. These metrics are operational signals, not benchmark measurements or end-to-end exactly-once evidence.
 
 For host-mode local inspection, run `curl -fsS http://127.0.0.1:9090/metrics` for the API or `curl -fsS http://127.0.0.1:9091/metrics` for the worker.
+
+## Operator delivery activity
+
+The authenticated dashboard polls `GET /v1/destinations/activity` while visible. The API reads PostgreSQL with one statement snapshot and returns one row per configured destination. Backlog counts pending and in-flight deliveries, including pending retries scheduled for later. Its oldest age starts at event acceptance. Exhausted deliveries count only current dead deliveries whose retry budget ran out. Permanent failures remain visible in event detail.
+
+Acknowledgment count, latest acknowledgment time, and p95 latency cover the five minutes ending at the database snapshot. p95 picks the smallest observed latency at or above the 95th percentile. Latency runs from acceptance to an acknowledged response, so a recovered retry includes the wait through the outage. Empty measurements display a dash, and a failed refresh preserves the previous snapshot with a stale-data message. These aggregate counts describe delivery outcomes observed by the sender. Receiver-side effect evidence remains in the demo reports.

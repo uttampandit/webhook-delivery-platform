@@ -39,6 +39,10 @@ type testRepository struct {
 	acceptDeadline  bool
 }
 
+func (repository *testRepository) ReadDestinationActivity(context.Context, string) (store.DestinationActivitySnapshot, error) {
+	return store.DestinationActivitySnapshot{}, repository.listError
+}
+
 func (repository *testRepository) Ping(context.Context) error { return repository.pingError }
 
 func (repository *testRepository) CheckReadiness(context.Context, config.Registry) error {

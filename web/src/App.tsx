@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { apiClient } from "./api/apiClient";
 import type { DestinationDto } from "./api/dto";
 import { session } from "./auth/memorySession";
+import { DestinationActivity } from "./events/DestinationActivity";
 import { EventBrowser } from "./events/EventBrowser";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -121,6 +122,7 @@ export default function App() {
                   </ul>
                 )}
               </section>
+              <DestinationActivity />
               <EventBrowser destinations={destinations} />
             </>
           ) : null}

@@ -1,6 +1,7 @@
 import { formatResponsePayload } from "./jsonPayload";
 import { session } from "../auth/memorySession";
 import type {
+  DestinationActivitySnapshotDto,
   DestinationListDto,
   EventCreateResponseDto,
   EventDetailDto,
@@ -23,6 +24,10 @@ export class ApiError extends Error {
 export class ApiClient {
   async getDestinations(signal?: AbortSignal): Promise<DestinationListDto> {
     return this.getJson("/v1/destinations", isDestinationList, signal);
+  }
+
+  async getDestinationActivity(signal?: AbortSignal): Promise<DestinationActivitySnapshotDto> {
+    return this.getJson("/v1/destinations/activity", isDestinationActivitySnapshot, signal);
   }
 
   async getEvents(
@@ -178,6 +183,25 @@ function isReplayResponse(value: unknown): value is ReplayResponseDto {
     typeof value.cycle_no === "number" &&
     typeof value.deduplicated === "boolean"
   );
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isDestinationActivitySnapshot(value: unknown): value is DestinationActivitySnapshotDto {
+  return isRecord(value) && isTimestamp(value.sampled_at) &&
+    isCount(value.window_seconds) && value.window_seconds > 0 && Array.isArray(value.items) &&
+    value.items.every((item: unknown) => isRecord(item) && typeof item.code === "string" &&
+      isCount(item.backlog) && isCount(item.exhausted) && isCount(item.acknowledged) &&
+      (item.backlog === 0 ? item.oldest_backlog_ms === null : isCount(item.oldest_backlog_ms)) &&
+      (item.acknowledged === 0
+        ? item.ack_latency_p95_ms === null && item.last_acknowledged_at === null
+        : isCount(item.ack_latency_p95_ms) && isTimestamp(item.last_acknowledged_at)));
 }
 
 function isDestinationList(value: unknown): value is DestinationListDto {

@@ -16,6 +16,7 @@ import (
 )
 
 type Repository interface {
+	ReadDestinationActivity(context.Context, string) (store.DestinationActivitySnapshot, error)
 	Replay(context.Context, string, string, string, string, int) (store.ReplayResult, error)
 	Ping(context.Context) error
 	CheckReadiness(context.Context, config.Registry) error
@@ -115,6 +116,15 @@ func (server *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			server.replayDelivery(w, r, id)
 			return
 		}
+		if r.URL.Path == "/v1/destinations/activity" {
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			server.getDestinationActivity(w, r)
+			return
+		}
+
 		if r.URL.Path != "/v1/destinations" {
 			writeError(w, r, codeNotFound)
 			return
