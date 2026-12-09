@@ -39,7 +39,9 @@ it("shows the outage, preserves the last reading on error, and shows recovery af
   const fulfillment = within(screen.getByRole("region", { name: "fulfillment delivery activity" }));
   const notification = within(screen.getByRole("region", { name: "notification delivery activity" }));
   expect(fulfillment.getByText("9.0 s")).toBeTruthy();
+  expect(fulfillment.getByText("Retries exhausted")).toBeTruthy();
   expect(notification.getByText("250 ms")).toBeTruthy();
+  expect(notification.getByText("Queue clear")).toBeTruthy();
 
   await act(() => vi.advanceTimersByTimeAsync(2_000));
   expect(screen.getByText("Refresh failed. Showing the last available snapshot.")).toBeTruthy();
@@ -48,7 +50,21 @@ it("shows the outage, preserves the last reading on error, and shows recovery af
   await act(() => vi.advanceTimersByTimeAsync(4_000));
   expect(screen.queryByText(/Refresh failed/)).toBeNull();
   expect(fulfillment.queryByText("9.0 s")).toBeNull();
+  expect(fulfillment.getByText("Queue clear")).toBeTruthy();
   expect(fulfillment.getByText("250 ms")).toBeTruthy();
+});
+
+it("distinguishes pending work from a destination with no recent activity", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(apiClient, "getDestinationActivity").mockResolvedValue(snapshot(
+    { ...empty, backlog: 1, oldest_backlog_ms: 100 },
+    { ...empty, code: "notification" },
+  ));
+  render(<DestinationActivity />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(within(screen.getByRole("region", { name: "fulfillment delivery activity" })).getByText("Work pending")).toBeTruthy();
+  expect(within(screen.getByRole("region", { name: "notification delivery activity" })).getByText("No recent activity")).toBeTruthy();
 });
 
 it("shows an empty state when there are no configured destinations", async () => {
