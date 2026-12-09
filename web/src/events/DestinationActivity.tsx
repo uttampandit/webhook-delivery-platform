@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { apiClient } from "../api/apiClient";
 import type { DestinationActivityDto, DestinationActivitySnapshotDto } from "../api/dto";
+import { type EventFilter, failureLabel } from "./eventFilter";
 import { useVisiblePolling } from "../api/useVisiblePolling";
 
 function duration(milliseconds: number): string {
@@ -18,10 +19,27 @@ function destinationStatus(item: DestinationActivityDto) {
   if (item.exhausted > 0) return { tone: "exhausted", label: "Retries exhausted" };
   if (item.backlog > 0) return { tone: "pending", label: "Work pending" };
   if (item.acknowledged > 0) return { tone: "clear", label: "Queue clear" };
+  if (item.failures.length > 0) return { tone: "pending", label: "Recent failures" };
   return { tone: "idle", label: "No recent activity" };
 }
 
-function DestinationActivityCard({ item }: { item: DestinationActivityDto }) {
+function DestinationActivityCard({
+  item, sampledAt, onFilter,
+}: {
+  item: DestinationActivityDto;
+  sampledAt: string;
+  onFilter: (filter: EventFilter) => void;
+}) {
+  function filterButton(kind: "backlog" | "exhausted", count: number, label: string) {
+    return (
+      <button
+        aria-label={`View ${item.code} ${label} (${count})`}
+        className="activity-link"
+        onClick={() => onFilter({ destination: item.code, kind })}
+        type="button"
+      >{count}</button>
+    );
+  }
   const status = destinationStatus(item);
   return (
     <section aria-label={`${item.code} delivery activity`} className="activity-card" data-tone={status.tone}>
@@ -30,9 +48,9 @@ function DestinationActivityCard({ item }: { item: DestinationActivityDto }) {
         <span className="activity-badge">{status.label}</span>
       </header>
       <dl className="activity-summary">
-        <div className="activity-backlog"><dt>Backlog</dt><dd>{item.backlog}</dd></div>
+        <div className="activity-backlog"><dt>Backlog</dt><dd>{filterButton("backlog", item.backlog, "backlog")}</dd></div>
         <div><dt>Oldest in backlog</dt><dd>{item.oldest_backlog_ms === null ? "—" : duration(item.oldest_backlog_ms)}</dd></div>
-        <div><dt>Exhausted deliveries</dt><dd>{item.exhausted}</dd></div>
+        <div><dt>Exhausted deliveries</dt><dd>{filterButton("exhausted", item.exhausted, "exhausted deliveries")}</dd></div>
       </dl>
       <dl className="activity-acknowledgments">
         <div><dt>Acknowledged</dt><dd>{item.acknowledged}</dd></div>
@@ -41,11 +59,37 @@ function DestinationActivityCard({ item }: { item: DestinationActivityDto }) {
           <time dateTime={item.last_acknowledged_at}>{localTime(item.last_acknowledged_at)}</time>
         )}</dd></div>
       </dl>
+      <div className="activity-failures">
+        <h5>Top recent failure causes</h5>
+        {item.failures.length === 0 ? <p>No failed attempts in this window.</p> : (
+          <ul>
+            {item.failures.map((failure) => {
+              const label = failureLabel(failure.cause);
+              return (
+                <li key={failure.cause}>
+                  <div>
+                    <button
+                      aria-label={`View ${item.code} ${label} failures (${failure.count})`}
+                      className="activity-link"
+                      onClick={() => onFilter({
+                        destination: item.code, kind: "failure", cause: failure.cause, sampledAt,
+                      })}
+                      type="button"
+                    >{label}</button>
+                    <time dateTime={failure.last_at}>{localTime(failure.last_at)}</time>
+                  </div>
+                  <span>{failure.count} {failure.count === 1 ? "attempt" : "attempts"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
 
-export function DestinationActivity() {
+export function DestinationActivity({ onFilter }: { onFilter: (filter: EventFilter) => void }) {
   const [snapshot, setSnapshot] = useState<DestinationActivitySnapshotDto | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const status = useVisiblePolling(async (signal) => {
@@ -71,7 +115,7 @@ export function DestinationActivity() {
         <div>
           <h3 id="activity-heading">Delivery activity</h3>
           {snapshot && (
-            <p>Acknowledgments from the last {snapshot.window_seconds / 60} minutes</p>
+            <p>Acknowledgments and failures from the last {snapshot.window_seconds / 60} minutes</p>
           )}
         </div>
         {snapshot && (
@@ -85,7 +129,7 @@ export function DestinationActivity() {
       {snapshot?.items.length === 0 && <p className="empty-state">No destinations are configured.</p>}
       {snapshot && snapshot.items.length > 0 && (
         <div className="activity-grid">
-          {snapshot.items.map((item) => <DestinationActivityCard item={item} key={item.code} />)}
+          {snapshot.items.map((item) => <DestinationActivityCard item={item} sampledAt={snapshot.sampled_at} onFilter={onFilter} key={item.code} />)}
         </div>
       )}
     </section>

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { apiClient } from "../api/apiClient";
 import type { DestinationActivityDto, DestinationActivitySnapshotDto } from "../api/dto";
@@ -6,7 +6,7 @@ import { DestinationActivity } from "./DestinationActivity";
 
 const timestamp = "2026-12-09T09:00:00Z";
 const empty: DestinationActivityDto = {
-  code: "fulfillment", backlog: 0, oldest_backlog_ms: null, exhausted: 0,
+  code: "fulfillment", failures: [], backlog: 0, oldest_backlog_ms: null, exhausted: 0,
   acknowledged: 0, ack_latency_p95_ms: null, last_acknowledged_at: null,
 };
 const acknowledged = {
@@ -34,7 +34,7 @@ it("shows the outage, preserves the last reading on error, and shows recovery af
       { ...empty, ...acknowledged },
       { ...empty, ...acknowledged, code: "notification" },
     ));
-  render(<DestinationActivity />);
+  render(<DestinationActivity onFilter={vi.fn()} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
   const fulfillment = within(screen.getByRole("region", { name: "fulfillment delivery activity" }));
   const notification = within(screen.getByRole("region", { name: "notification delivery activity" }));
@@ -61,7 +61,7 @@ it("distinguishes pending work from a destination with no recent activity", asyn
     { ...empty, backlog: 1, oldest_backlog_ms: 100 },
     { ...empty, code: "notification" },
   ));
-  render(<DestinationActivity />);
+  render(<DestinationActivity onFilter={vi.fn()} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(within(screen.getByRole("region", { name: "fulfillment delivery activity" })).getByText("Work pending")).toBeTruthy();
   expect(within(screen.getByRole("region", { name: "notification delivery activity" })).getByText("No recent activity")).toBeTruthy();
@@ -71,7 +71,22 @@ it("shows an empty state when there are no configured destinations", async () =>
   vi.useFakeTimers();
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   vi.spyOn(apiClient, "getDestinationActivity").mockResolvedValue(snapshot());
-  render(<DestinationActivity />);
+  render(<DestinationActivity onFilter={vi.fn()} />);
   await act(() => vi.advanceTimersByTimeAsync(0));
   expect(screen.getByText("No destinations are configured.")).toBeTruthy();
+});
+
+it("opens the selected cause with the original snapshot timestamp", async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(apiClient, "getDestinationActivity").mockResolvedValue(snapshot({
+    ...empty, failures: [{ cause: "http_503", count: 2, last_at: timestamp }],
+  }));
+  const select = vi.fn();
+  render(<DestinationActivity onFilter={select} />);
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  fireEvent.click(screen.getByRole("button", { name: "View fulfillment HTTP 503 failures (2)" }));
+  expect(select).toHaveBeenCalledWith({ destination: "fulfillment", kind: "failure", cause: "http_503", sampledAt: timestamp });
+  fireEvent.click(screen.getByRole("button", { name: "View fulfillment backlog (0)" }));
+  expect(select).toHaveBeenLastCalledWith({ destination: "fulfillment", kind: "backlog" });
 });

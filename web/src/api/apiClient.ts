@@ -1,4 +1,5 @@
 import { formatResponsePayload } from "./jsonPayload";
+import type { EventFilter } from "../events/eventFilter";
 import { session } from "../auth/memorySession";
 import type {
   DestinationActivitySnapshotDto,
@@ -34,9 +35,18 @@ export class ApiClient {
     limit = 20,
     cursor?: string,
     signal?: AbortSignal,
+    filter?: EventFilter,
   ): Promise<EventListDto> {
     const query = new URLSearchParams({ limit: String(limit) });
     if (cursor) query.set("cursor", cursor);
+    if (filter) {
+      query.set("destination", filter.destination);
+      query.set("filter", filter.kind);
+      if (filter.kind === "failure") {
+        query.set("cause", filter.cause);
+        query.set("sampled_at", filter.sampledAt);
+      }
+    }
     return this.getJson(`/v1/events?${query.toString()}`, isEventList, signal);
   }
 
@@ -198,6 +208,9 @@ function isDestinationActivitySnapshot(value: unknown): value is DestinationActi
     isCount(value.window_seconds) && value.window_seconds > 0 && Array.isArray(value.items) &&
     value.items.every((item: unknown) => isRecord(item) && typeof item.code === "string" &&
       isCount(item.backlog) && isCount(item.exhausted) && isCount(item.acknowledged) &&
+      Array.isArray(item.failures) && item.failures.every((failure: unknown) =>
+        isRecord(failure) && typeof failure.cause === "string" &&
+        isCount(failure.count) && failure.count > 0 && isTimestamp(failure.last_at)) &&
       (item.backlog === 0 ? item.oldest_backlog_ms === null : isCount(item.oldest_backlog_ms)) &&
       (item.acknowledged === 0
         ? item.ack_latency_p95_ms === null && item.last_acknowledged_at === null

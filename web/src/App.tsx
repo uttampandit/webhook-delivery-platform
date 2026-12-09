@@ -4,7 +4,9 @@ import { apiClient } from "./api/apiClient";
 import type { DestinationDto } from "./api/dto";
 import { session } from "./auth/memorySession";
 import { DestinationActivity } from "./events/DestinationActivity";
+import type { EventFilter } from "./events/eventFilter";
 import { EventBrowser } from "./events/EventBrowser";
+import type { PendingReplays } from "./events/ReplayAction";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
 
@@ -122,8 +124,7 @@ export default function App() {
                   </ul>
                 )}
               </section>
-              <DestinationActivity />
-              <EventBrowser destinations={destinations} />
+              <DeliveryWorkspace destinations={destinations} />
             </>
           ) : null}
         </section>
@@ -159,5 +160,30 @@ export default function App() {
         Local dashboard · API tokens are not saved between page loads
       </footer>
     </main>
+  );
+}
+
+function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] }) {
+  const [pendingReplays] = useState<PendingReplays>(() => new Map());
+  const [selection, setSelection] = useState<{ filter: EventFilter | null; revision: number }>({
+    filter: null, revision: 0,
+  });
+
+  function selectFilter(filter: EventFilter | null): void {
+    setSelection(({ revision }) => ({ filter, revision: revision + 1 }));
+  }
+
+  return (
+    <>
+      <DestinationActivity onFilter={selectFilter} />
+      <EventBrowser
+        key={selection.revision}
+        destinations={destinations}
+        filter={selection.filter}
+        replayCache={pendingReplays}
+        focusOnMount={selection.revision > 0}
+        onClearFilter={() => selectFilter(null)}
+      />
+    </>
   );
 }

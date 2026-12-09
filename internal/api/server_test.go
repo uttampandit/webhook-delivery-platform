@@ -69,6 +69,10 @@ func (repository *testRepository) AcceptEvent(ctx context.Context, tenantID, key
 	return repository.acceptedEvent, repository.acceptError
 }
 
+func (repository *testRepository) ListFilteredEvents(ctx context.Context, tenant string, limit int, cursor *store.EventCursor, _ store.EventFilter) ([]store.EventListItem, *store.EventCursor, error) {
+	return repository.ListEvents(ctx, tenant, limit, cursor)
+}
+
 func (repository *testRepository) ListEvents(_ context.Context, _ string, _ int, _ *store.EventCursor) ([]store.EventListItem, *store.EventCursor, error) {
 	if repository.listEventsError != nil {
 		return nil, nil, repository.listEventsError

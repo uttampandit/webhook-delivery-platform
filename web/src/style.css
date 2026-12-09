@@ -891,3 +891,65 @@ h3 {
 .activity-acknowledgments dd {
   font-size: 0.85rem;
 }
+
+.activity-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+.activity-failures {
+  margin-top: 0.55rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid #d3e0d7;
+  font-size: 0.85rem;
+}
+
+.activity-failures h5 {
+  margin: 0;
+  font-size: inherit;
+}
+
+.activity-failures ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-failures p,
+.activity-failures li {
+  margin: 0.65rem 0 0;
+}
+
+.activity-failures li,
+.event-filter {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.8rem;
+}
+
+.activity-failures time {
+  display: block;
+  margin-top: 0.15rem;
+  color: #4d6056;
+}
+
+.event-filter {
+  margin: 0.85rem 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #d3e0d7;
+  border-radius: 0.6rem;
+  background: #f3f7f4;
+}
+
+.event-filter p {
+  margin: 0.2rem 0 0;
+}

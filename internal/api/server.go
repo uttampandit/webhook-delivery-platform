@@ -23,6 +23,7 @@ type Repository interface {
 	ListDestinations(context.Context, string) ([]store.DestinationSummary, error)
 	AcceptEvent(context.Context, string, string, store.ValidatedEventRequest) (store.AcceptedEvent, error)
 	ListEvents(context.Context, string, int, *store.EventCursor) ([]store.EventListItem, *store.EventCursor, error)
+	ListFilteredEvents(context.Context, string, int, *store.EventCursor, store.EventFilter) ([]store.EventListItem, *store.EventCursor, error)
 	GetEvent(context.Context, string, string) (store.EventDetail, error)
 }
 

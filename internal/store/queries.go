@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -148,6 +149,14 @@ func NewQueryRepository(pool *pgxpool.Pool) *QueryRepository {
 // (created_at DESC, id DESC). An empty cursor starts from the most recent.
 // Payloads and attempt history are NOT fetched here (acceptance gate 4).
 func (r *QueryRepository) ListEvents(ctx context.Context, tenantID string, limit int, cursor *EventCursor) ([]EventListItem, *EventCursor, error) {
+	return r.listEvents(ctx, tenantID, limit, cursor, EventFilter{})
+}
+
+func (r *QueryRepository) ListFilteredEvents(ctx context.Context, tenantID string, limit int, cursor *EventCursor, filter EventFilter) ([]EventListItem, *EventCursor, error) {
+	return r.listEvents(ctx, tenantID, limit, cursor, filter)
+}
+
+func (r *QueryRepository) listEvents(ctx context.Context, tenantID string, limit int, cursor *EventCursor, filter EventFilter) ([]EventListItem, *EventCursor, error) {
 	if r == nil || r.pool == nil {
 		return nil, nil, ErrStoreUnavailable
 	}
@@ -168,57 +177,65 @@ func (r *QueryRepository) ListEvents(ctx context.Context, tenantID string, limit
 		createdAt time.Time
 	}
 
-	var rawEvents []rawEvent
-
-	if cursor == nil {
-		rows, err := r.pool.Query(ctx, `
-			SELECT id::text, event_type, created_at
-			FROM events
-			WHERE tenant_id = $1
-			ORDER BY created_at DESC, id DESC
-			LIMIT $2`,
-			tenantUUID, fetchLimit)
+	args := []any{tenantUUID, fetchLimit}
+	where := ""
+	query := r.pool.Query
+	if filter.Destination != "" {
+		// Keep filter membership and the displayed statuses on one snapshot.
+		tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 		if err != nil {
 			return nil, nil, ErrStoreUnavailable
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var ev rawEvent
-			if err := rows.Scan(&ev.id, &ev.eventType, &ev.createdAt); err != nil {
-				return nil, nil, ErrStoreUnavailable
-			}
-			rawEvents = append(rawEvents, ev)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, nil, ErrStoreUnavailable
-		}
-	} else {
+		defer func() {
+			cleanup, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = tx.Rollback(cleanup)
+		}()
+		query = tx.Query
+		args = append(args, filter.Destination, filter.Kind, filter.Cause, filter.SampledAt)
+		where = `
+			AND EXISTS (
+				SELECT 1 FROM deliveries d JOIN destinations dest ON dest.id = d.destination_id
+				WHERE d.tenant_id = e.tenant_id AND d.event_id = e.id AND dest.code = $3
+					AND CASE $4::text
+						WHEN 'backlog' THEN d.status IN ('pending', 'in_flight')
+						WHEN 'exhausted' THEN d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted'
+						WHEN 'failure' THEN EXISTS (
+							SELECT 1 FROM attempts a WHERE a.delivery_id = d.id
+								AND a.finished_at > $6::timestamptz - ` + failureWindowSQL + `
+								AND a.finished_at <= $6::timestamptz AND (` + failureCauseSQL + `) = $5
+						)
+						ELSE false
+					END
+			)`
+	}
+	if cursor != nil {
 		cursorUUID, err := parseCanonicalUUID(cursor.ID)
 		if err != nil {
 			return nil, nil, ErrInvalidCursor
 		}
-		rows, err := r.pool.Query(ctx, `
-			SELECT id::text, event_type, created_at
-			FROM events
-			WHERE tenant_id = $1
-			  AND (created_at, id) < ($2, $3)
-			ORDER BY created_at DESC, id DESC
-			LIMIT $4`,
-			tenantUUID, cursor.CreatedAt.UTC(), cursorUUID, fetchLimit)
-		if err != nil {
+		where += fmt.Sprintf(" AND (e.created_at, e.id) < ($%d, $%d)", len(args)+1, len(args)+2)
+		args = append(args, cursor.CreatedAt.UTC(), cursorUUID)
+	}
+
+	rows, err := query(ctx, `
+		SELECT e.id::text, e.event_type, e.created_at
+		FROM events e WHERE e.tenant_id = $1`+where+`
+		ORDER BY e.created_at DESC, e.id DESC LIMIT $2`, args...)
+	if err != nil {
+		return nil, nil, ErrStoreUnavailable
+	}
+	defer rows.Close()
+	var rawEvents []rawEvent
+	for rows.Next() {
+		var event rawEvent
+		if err := rows.Scan(&event.id, &event.eventType, &event.createdAt); err != nil {
 			return nil, nil, ErrStoreUnavailable
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var ev rawEvent
-			if err := rows.Scan(&ev.id, &ev.eventType, &ev.createdAt); err != nil {
-				return nil, nil, ErrStoreUnavailable
-			}
-			rawEvents = append(rawEvents, ev)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, nil, ErrStoreUnavailable
-		}
+		rawEvents = append(rawEvents, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, nil, ErrStoreUnavailable
 	}
 
 	var nextCursor *EventCursor
@@ -245,7 +262,7 @@ func (r *QueryRepository) ListEvents(ctx context.Context, tenantID string, limit
 	}
 
 	// Single query for delivery summaries; payloads and attempt rows excluded.
-	deliveryRows, err := r.pool.Query(ctx, `
+	deliveryRows, err := query(ctx, `
 		SELECT
 			d.id::text,
 			d.event_id::text,

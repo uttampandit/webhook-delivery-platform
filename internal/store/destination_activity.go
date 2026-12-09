@@ -7,19 +7,26 @@ import (
 
 const DestinationActivityWindowSeconds = 300
 
+type DestinationFailure struct {
+	Cause  string    `json:"cause"`
+	Count  int64     `json:"count"`
+	LastAt time.Time `json:"last_at"`
+}
+
 type DestinationActivitySnapshot struct {
 	SampledAt time.Time
 	Items     []DestinationActivity
 }
 
 type DestinationActivity struct {
-	Code               string     `json:"code"`
-	Backlog            int64      `json:"backlog"`
-	OldestBacklogMs    *int64     `json:"oldest_backlog_ms"`
-	Exhausted          int64      `json:"exhausted"`
-	Acknowledged       int64      `json:"acknowledged"`
-	AckLatencyP95Ms    *int64     `json:"ack_latency_p95_ms"`
-	LastAcknowledgedAt *time.Time `json:"last_acknowledged_at"`
+	Failures           []DestinationFailure `json:"failures"`
+	Code               string               `json:"code"`
+	Backlog            int64                `json:"backlog"`
+	OldestBacklogMs    *int64               `json:"oldest_backlog_ms"`
+	Exhausted          int64                `json:"exhausted"`
+	Acknowledged       int64                `json:"acknowledged"`
+	AckLatencyP95Ms    *int64               `json:"ack_latency_p95_ms"`
+	LastAcknowledgedAt *time.Time           `json:"last_acknowledged_at"`
 }
 
 // ReadDestinationActivity uses one statement snapshot and a common window end
@@ -30,6 +37,18 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 	}
 	result := DestinationActivitySnapshot{Items: make([]DestinationActivity, 0, 2)}
 	rows, err := repository.pool.Query(ctx, `
+		WITH clock AS (SELECT statement_timestamp() AS sampled_at),
+		failure_counts AS (
+			SELECT d.destination_id, `+failureCauseSQL+` AS cause,
+				count(*) AS count, max(a.finished_at) AS last_at
+			FROM attempts a JOIN deliveries d ON d.id = a.delivery_id
+			CROSS JOIN clock
+			WHERE d.tenant_id = $1
+				AND a.finished_at > clock.sampled_at - `+failureWindowSQL+`
+				AND a.finished_at <= clock.sampled_at
+				AND a.outcome IN ('http_failure', 'unconfirmed', 'local_failure')
+			GROUP BY d.destination_id, cause
+		)
 		SELECT clock.sampled_at, target.code,
 			count(*) FILTER (WHERE d.status IN ('pending', 'in_flight')),
 			max(GREATEST(0, EXTRACT(epoch FROM clock.sampled_at - d.created_at) * 1000)::bigint)
@@ -39,16 +58,23 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 			percentile_disc(0.95) WITHIN GROUP (
 				ORDER BY GREATEST(0, EXTRACT(epoch FROM d.confirmed_at - d.created_at) * 1000)::bigint
 			) FILTER (WHERE d.confirmed_at IS NOT NULL),
-			max(d.confirmed_at)
-		FROM (SELECT statement_timestamp() AS sampled_at) clock
+			max(d.confirmed_at),
+			COALESCE((
+				SELECT jsonb_agg(to_jsonb(f) ORDER BY f.count DESC, f.last_at DESC, f.cause)
+				FROM (
+					SELECT cause, count, last_at FROM failure_counts
+					WHERE destination_id = target.id ORDER BY count DESC, last_at DESC, cause LIMIT 5
+				) f
+			), '[]'::jsonb)
+		FROM clock
 		LEFT JOIN destinations target ON target.tenant_id = $1
 		LEFT JOIN deliveries d ON d.tenant_id = target.tenant_id AND d.destination_id = target.id AND (
 			d.status IN ('pending', 'in_flight') OR
 			(d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted') OR
-			(d.confirmed_at > clock.sampled_at - make_interval(secs => $2::double precision) AND d.confirmed_at <= clock.sampled_at)
+			(d.confirmed_at > clock.sampled_at - `+failureWindowSQL+` AND d.confirmed_at <= clock.sampled_at)
 		)
-		GROUP BY clock.sampled_at, target.code
-		ORDER BY target.code`, tenantID, float64(DestinationActivityWindowSeconds))
+		GROUP BY clock.sampled_at, target.id, target.code
+		ORDER BY target.code`, tenantID)
 	if err != nil {
 		return DestinationActivitySnapshot{}, ErrStoreUnavailable
 	}
@@ -57,7 +83,7 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 		var code *string
 		var item DestinationActivity
 		if err = rows.Scan(&result.SampledAt, &code, &item.Backlog, &item.OldestBacklogMs, &item.Exhausted,
-			&item.Acknowledged, &item.AckLatencyP95Ms, &item.LastAcknowledgedAt); err != nil {
+			&item.Acknowledged, &item.AckLatencyP95Ms, &item.LastAcknowledgedAt, &item.Failures); err != nil {
 			return DestinationActivitySnapshot{}, ErrStoreUnavailable
 		}
 		if code != nil {

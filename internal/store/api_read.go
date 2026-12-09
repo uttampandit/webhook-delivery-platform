@@ -46,6 +46,13 @@ func (repository *APIReadRepository) ListEvents(ctx context.Context, tenantID st
 	return repository.queries.ListEvents(ctx, tenantID, limit, cursor)
 }
 
+func (repository *APIReadRepository) ListFilteredEvents(ctx context.Context, tenantID string, limit int, cursor *EventCursor, filter EventFilter) ([]EventListItem, *EventCursor, error) {
+	if repository == nil || repository.queries == nil {
+		return nil, nil, ErrStoreUnavailable
+	}
+	return repository.queries.ListFilteredEvents(ctx, tenantID, limit, cursor, filter)
+}
+
 // GetEvent delegates tenant-scoped event detail queries to the QueryRepository.
 func (repository *APIReadRepository) GetEvent(ctx context.Context, tenantID, eventID string) (EventDetail, error) {
 	if repository == nil || repository.queries == nil {

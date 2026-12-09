@@ -42,11 +42,13 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	ids := make(map[string]string)
 	for _, key := range []string{"old", "new", "waiting"} {
 		accepted, acceptErr := repo.AcceptEvent(ctx, tenantID, "activity-"+key, request)
 		if acceptErr != nil {
 			t.Fatal(acceptErr)
 		}
+		ids[key] = accepted.EventID
 		// Control the report's input timestamps and terminal states explicitly.
 		// Actual delivery behavior is covered by the outage drill.
 		_, err = db.Pool.Exec(ctx, `
@@ -61,6 +63,31 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 					CASE WHEN $2 = 'old' THEN interval '7 minutes' WHEN $2 = 'new' THEN interval '30 seconds' ELSE interval '50 seconds' END
 					END
 			FROM destinations target WHERE target.id = d.destination_id AND d.event_id = $1`, accepted.EventID, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, fixture := range []struct {
+		event, destination, outcome, reason string
+		attempt, ageSeconds                 int
+		httpStatus                          *int
+	}{
+		{"old", "fulfillment", "http_failure", "", 1, 400, intPointer(503)},
+		{"new", "fulfillment", "http_failure", "", 1, 61, intPointer(503)},
+		{"new", "fulfillment", "http_failure", "", 2, 59, intPointer(503)},
+		{"waiting", "fulfillment", "http_failure", "", 1, 30, intPointer(503)},
+		{"new", "fulfillment", "unconfirmed", "timeout", 3, 20, nil},
+		{"waiting", "notification", "http_failure", "", 1, 32, intPointer(429)},
+	} {
+		_, err = db.Pool.Exec(ctx, `
+			INSERT INTO attempts (id, delivery_id, attempt_no, cycle_no, cycle_attempt_no, generation,
+				claim_token, outcome, started_at, finished_at, http_status, error_code)
+			SELECT gen_random_uuid(), d.id, $3::integer, 1, $3::integer, $3::integer, gen_random_uuid(), $4,
+				statement_timestamp() - make_interval(secs => $5::double precision) - interval '1 second',
+				statement_timestamp() - make_interval(secs => $5::double precision), $6, nullif($7, '')
+			FROM deliveries d JOIN destinations target ON target.id = d.destination_id
+			WHERE d.event_id = $1 AND target.code = $2`, ids[fixture.event], fixture.destination,
+			fixture.attempt, fixture.outcome, float64(fixture.ageSeconds), fixture.httpStatus, fixture.reason)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -82,8 +109,36 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if age := current.SampledAt.Sub(*notification.LastAcknowledgedAt); age < 30*time.Second || age > 45*time.Second {
 		t.Fatalf("latest acknowledgment age=%s", age)
 	}
+	if len(fulfillment.Failures) != 2 || fulfillment.Failures[0].Cause != "http_503" ||
+		fulfillment.Failures[0].Count != 3 || fulfillment.Failures[0].LastAt.IsZero() ||
+		fulfillment.Failures[1].Cause != "unconfirmed_timeout" || fulfillment.Failures[1].Count != 1 ||
+		len(notification.Failures) != 1 || notification.Failures[0].Cause != "http_429" {
+		t.Fatalf("failure causes fulfillment=%+v notification=%+v", fulfillment.Failures, notification.Failures)
+	}
+	for kind, expected := range map[string]string{"backlog": ids["waiting"], "exhausted": ids["new"]} {
+		rows, _, err := repo.ListFilteredEvents(ctx, tenantID, 20, nil, EventFilter{Destination: "fulfillment", Kind: kind})
+		if err != nil || len(rows) != 1 || rows[0].ID != expected {
+			t.Fatalf("filter %s rows=%+v err=%v", kind, rows, err)
+		}
+	}
+	filter := EventFilter{Destination: "fulfillment", Kind: "failure", Cause: "http_503", SampledAt: current.SampledAt}
+	rows, cursor, err := repo.ListFilteredEvents(ctx, tenantID, 1, nil, filter)
+	if err != nil || len(rows) != 1 || rows[0].ID != ids["waiting"] || cursor == nil {
+		t.Fatalf("first page rows=%+v cursor=%+v err=%v", rows, cursor, err)
+	}
+	rows, cursor, err = repo.ListFilteredEvents(ctx, tenantID, 1, cursor, filter)
+	if err != nil || len(rows) != 1 || rows[0].ID != ids["new"] || cursor != nil {
+		t.Fatalf("second page rows=%+v cursor=%+v err=%v", rows, cursor, err)
+	}
+	filter.SampledAt = current.SampledAt.Add(-90 * time.Second)
+	rows, _, err = repo.ListFilteredEvents(ctx, tenantID, 20, nil, filter)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("out-of-window filter rows=%+v err=%v", rows, err)
+	}
 	other, err := repo.ReadDestinationActivity(ctx, "00000000-0000-4000-8000-000000000099")
 	if err != nil || len(other.Items) != 0 || other.SampledAt.IsZero() {
 		t.Fatalf("other tenant snapshot=%+v err=%v", other, err)
 	}
 }
+
+func intPointer(value int) *int { return &value }

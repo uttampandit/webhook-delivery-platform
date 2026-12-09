@@ -1,5 +1,6 @@
 export type DestinationActivityDto = {
   code: string;
+  failures: { cause: string; count: number; last_at: string }[];
   backlog: number;
   oldest_backlog_ms: number | null;
   exhausted: number;

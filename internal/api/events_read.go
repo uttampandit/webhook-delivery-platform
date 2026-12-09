@@ -105,6 +105,12 @@ func (server *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	filter, err := parseEventFilter(query)
+	if err != nil {
+		writeError(w, r, codeInvalidRequest)
+		return
+	}
+
 	// Parse limit.
 	limit := store.DefaultPageLimit
 	if query.Has("limit") {
@@ -134,7 +140,13 @@ func (server *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 
-	items, nextCursor, err := server.repository.ListEvents(ctx, principal.TenantID, limit, cursor)
+	var items []store.EventListItem
+	var nextCursor *store.EventCursor
+	if filter.Destination == "" {
+		items, nextCursor, err = server.repository.ListEvents(ctx, principal.TenantID, limit, cursor)
+	} else {
+		items, nextCursor, err = server.repository.ListFilteredEvents(ctx, principal.TenantID, limit, cursor, filter)
+	}
 	if err != nil {
 		if errors.Is(err, store.ErrInvalidLimit) || errors.Is(err, store.ErrInvalidCursor) {
 			writeError(w, r, codeInvalidRequest)

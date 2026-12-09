@@ -10,16 +10,26 @@ import type {
   ReplayDto,
 } from "../api/dto";
 import { useVisiblePolling } from "../api/useVisiblePolling";
+import { type EventFilter, filterLabel } from "./eventFilter";
 import { CreateEvent } from "./CreateEvent";
 import { type PendingReplays, ReplayAction } from "./ReplayAction";
 
 const PAGE_SIZE = 20;
 
-export function EventBrowser({ destinations = [] }: { destinations?: DestinationDto[] }) {
+export function EventBrowser({
+  destinations = [], filter = null, focusOnMount = false, onClearFilter, replayCache,
+}: {
+  destinations?: DestinationDto[];
+  filter?: EventFilter | null;
+  focusOnMount?: boolean;
+  onClearFilter?: () => void;
+  replayCache?: PendingReplays;
+}) {
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
 
+  const [filteredCursor, setFilteredCursor] = useState<string | undefined>();
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const [pendingReplays] = useState<PendingReplays>(() => new Map());
+  const [pendingReplays] = useState<PendingReplays>(() => replayCache ?? new Map());
   const returnFocus = useRef<HTMLButtonElement | null>(null);
 
   useLayoutEffect(() => {
@@ -29,6 +39,15 @@ export function EventBrowser({ destinations = [] }: { destinations?: Destination
     if (trigger.isConnected && !trigger.disabled) trigger.focus();
     else listHeading.current?.focus();
   }, [selectedEventId]);
+
+  useLayoutEffect(() => {
+    if (focusOnMount) listHeading.current?.focus();
+  }, [focusOnMount]);
+
+  function selectFilteredPage(cursor?: string): void {
+    setFilteredCursor(cursor);
+    listHeading.current?.focus();
+  }
 
   function selectEvent(eventId: string, trigger: HTMLButtonElement): void {
     returnFocus.current = trigger;
@@ -43,8 +62,23 @@ export function EventBrowser({ destinations = [] }: { destinations?: Destination
           <h2 id="events-heading" ref={listHeading} tabIndex={-1}>Events</h2>
         </div>
       </div>
+      {filter && (
+        <div className="event-filter">
+          <div>
+            <strong>{filterLabel(filter)}</strong>
+            {filter.kind === "failure" && (
+              <p className="supporting-copy">Five minutes ending <time dateTime={filter.sampledAt}>{formatTime(filter.sampledAt)}</time></p>
+            )}
+          </div>
+          <button className="secondary-button" onClick={onClearFilter} type="button">Clear filter</button>
+        </div>
+      )}
       <div hidden={selectedEventId !== null}>
         <EventListView
+          key={filteredCursor ?? "first"}
+          filter={filter}
+          filteredCursor={filteredCursor}
+          onFilteredPage={selectFilteredPage}
           destinations={destinations}
           onSelect={selectEvent}
           active={selectedEventId === null}
@@ -65,7 +99,13 @@ function EventListView({
   onSelect,
   active,
   destinations,
+  filter,
+  filteredCursor,
+  onFilteredPage,
 }: {
+  filter: EventFilter | null;
+  filteredCursor?: string;
+  onFilteredPage: (cursor?: string) => void;
   onSelect: (eventId: string, trigger: HTMLButtonElement) => void;
   active: boolean;
   destinations: DestinationDto[];
@@ -125,8 +165,17 @@ function EventListView({
       if (requestLocked.current) return;
       requestLocked.current = true;
       try {
-        const page = await apiClient.getEvents(PAGE_SIZE, undefined, signal);
+        const page = filter
+          ? await apiClient.getEvents(PAGE_SIZE, filteredCursor, signal, filter)
+          : await apiClient.getEvents(PAGE_SIZE, undefined, signal);
         if (signal.aborted) return;
+        if (filter) {
+          updateEvents(page.items);
+          setNextCursor(page.next_cursor);
+          setLoading(false);
+          setErrorMessage("");
+          return;
+        }
         acceptLatestPage(page);
         const older = await refreshDisplayedEvents(page.items, eventsRef.current, signal);
         if (signal.aborted) return;
@@ -146,6 +195,10 @@ function EventListView({
 
   async function loadOlder(): Promise<void> {
     if (nextCursor === null || loadingOlder || requestLocked.current) return;
+    if (filter) {
+      onFilteredPage(nextCursor);
+      return;
+    }
     requestLocked.current = true;
     setLoadingOlder(true);
     setErrorMessage("");
@@ -203,7 +256,7 @@ function EventListView({
 
   return (
     <div className="event-list-view">
-      <CreateEvent destinations={destinations} onOpenEvent={openEvent} />
+      {!filter && <CreateEvent destinations={destinations} onOpenEvent={openEvent} />}
       <p aria-live="polite" className="event-live-status" role="status">
         {loading ? "Loading events…" : liveStatus}
       </p>
@@ -223,7 +276,7 @@ function EventListView({
         </div>
       ) : null}
       {!loading && events.length === 0 && !errorMessage ? (
-        <p className="empty-state">No events have been accepted yet.</p>
+        <p className="empty-state">{filter ? "No events match this filter." : "No events have been accepted yet."}</p>
       ) : null}
       {events.length > 0 ? (
         <ol aria-label="Events, newest first" className="event-list">
@@ -252,6 +305,11 @@ function EventListView({
           ))}
         </ol>
       ) : null}
+      {filteredCursor && (
+        <button className="secondary-button load-older-button" onClick={() => onFilteredPage()} type="button">
+          Back to latest results
+        </button>
+      )}
       {nextCursor !== null ? (
         <button
           className="secondary-button load-older-button"
