@@ -163,21 +163,30 @@ export default function App() {
   );
 }
 
+function attemptFromLocation(): AttemptSelection | undefined {
+  const query = new URLSearchParams(window.location.search);
+  const eventId = query.get("event");
+  const attemptId = query.get("attempt");
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  if (eventId === null || attemptId === null || !uuid.test(eventId) || !uuid.test(attemptId)) return undefined;
+  return { eventId: eventId.toLowerCase(), attemptId: attemptId.toLowerCase() };
+}
+
 function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] }) {
   const [pendingReplays] = useState<PendingReplays>(() => new Map());
   const [selection, setSelection] = useState<{
     filter: EventFilter | null;
     revision: number;
     evidence?: AttemptSelection;
-  }>({
-    filter: null, revision: 0,
-  });
+  }>(() => ({
+    filter: null, revision: 0, evidence: attemptFromLocation(),
+  }));
 
   function selectFilter(filter: EventFilter | null): void {
     setSelection(({ revision }) => ({ filter, revision: revision + 1 }));
   }
 
-  function selectAttempt(attempt: IncidentAttemptLinkDto, trigger: HTMLButtonElement): void {
+  function selectAttempt(attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement): void {
     setSelection(({ revision }) => ({
       filter: null,
       revision: revision + 1,

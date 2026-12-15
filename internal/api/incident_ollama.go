@@ -102,7 +102,7 @@ func renderOllamaFindings(text string, attempts []store.IncidentAttempt) ([]inci
 	}
 	evidence := make([]store.IncidentAttempt, 0, len(attempts))
 	seen := make(map[string]bool)
-	citedFailure := false
+	failures := make(map[[2]string]store.IncidentAttempt)
 	for _, group := range output.Findings {
 		selected, ok := selectIncidentAttempts(group.Samples, attempts)
 		if !ok {
@@ -113,14 +113,23 @@ func renderOllamaFindings(text string, attempts []store.IncidentAttempt) ([]inci
 				continue
 			}
 			seen[attempt.AttemptID] = true
-			citedFailure = citedFailure || attempt.Cause != "acknowledged"
+			if attempt.Cause != "acknowledged" {
+				delivery := [2]string{attempt.Destination, attempt.EventID}
+				if previous := failures[delivery]; previous.AttemptNo < attempt.AttemptNo {
+					failures[delivery] = attempt
+				}
+			}
 			evidence = append(evidence, attempt)
 		}
 	}
 	for _, attempt := range attempts {
-		if attempt.Cause != "acknowledged" && !citedFailure {
+		if attempt.Cause != "acknowledged" && len(failures) == 0 {
 			return nil, false
 		}
+		if failure, ok := failures[[2]string{attempt.Destination, attempt.EventID}]; ok &&
+			!seen[attempt.AttemptID] && isLaterAcknowledgment(failure, attempt) {
+			evidence = append(evidence, attempt)
+		}
 	}
-	return summarizeIncidentAttempts(evidence, "cited"), true
+	return summarizeIncidentAttempts(evidence), true
 }

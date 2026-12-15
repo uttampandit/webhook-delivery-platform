@@ -16,7 +16,7 @@ import { type PendingReplays, ReplayAction } from "./ReplayAction";
 
 const PAGE_SIZE = 20;
 
-export type AttemptSelection = { eventId: string; attemptId: string; trigger: HTMLButtonElement };
+export type AttemptSelection = { eventId: string; attemptId: string; trigger?: HTMLAnchorElement };
 
 export function EventBrowser({
   destinations = [], filter = null, focusOnMount = false, onClearFilter, replayCache, initialAttempt,
@@ -34,13 +34,13 @@ export function EventBrowser({
   const [filteredCursor, setFilteredCursor] = useState<string | undefined>();
   const listHeading = useRef<HTMLHeadingElement>(null);
   const [pendingReplays] = useState<PendingReplays>(() => replayCache ?? new Map());
-  const returnFocus = useRef<HTMLButtonElement | null>(initialAttempt?.trigger ?? null);
+  const returnFocus = useRef<HTMLButtonElement | HTMLAnchorElement | null>(initialAttempt?.trigger ?? null);
 
   useLayoutEffect(() => {
     if (selectedEventId !== null || returnFocus.current === null) return;
     const trigger = returnFocus.current;
     returnFocus.current = null;
-    if (trigger.isConnected && !trigger.disabled) trigger.focus();
+    if (trigger.isConnected && !trigger.matches(":disabled")) trigger.focus();
     else listHeading.current?.focus();
   }, [selectedEventId]);
 

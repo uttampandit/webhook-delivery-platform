@@ -160,7 +160,7 @@ func incidentEvalCases() []incidentEvalCase {
 	}
 	return []incidentEvalCase{
 		{"rate limiting", makeEvidence("http_429"), "rate limiting"},
-		{"outage", makeEvidence("http_503"), "service unavailability"},
+		{"outage", makeEvidence("http_503"), "temporarily unavailable"},
 		{"worker death", makeEvidence("unconfirmed_lease_expired"), "worker interruption is possible"},
 		{"response loss", makeEvidence("unconfirmed_timeout"), "delayed or lost response is possible"},
 	}
@@ -171,7 +171,7 @@ func TestIncidentRulesCases(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			result := summarizeIncident(tc.evidence)
 			if len(result.Findings) != 2 || !strings.Contains(result.Findings[0].Text, tc.want) ||
-				!strings.Contains(result.Uncertainty, "receiver outcome is unknown") ||
+				!strings.Contains(result.Uncertainty, "the outcome at the receiver is unknown") ||
 				result.Findings[0].Evidence[0].AttemptID != tc.evidence.Attempts[0].AttemptID {
 				t.Fatalf("result=%+v", result)
 			}
@@ -305,12 +305,41 @@ func TestOllamaCombinesRepeatedOutcomesWithoutDuplicatingCitations(t *testing.T)
 	if !ok || len(findings) != 2 {
 		t.Fatalf("expected one failure and one acknowledgment finding: %+v, accepted=%v", findings, ok)
 	}
-	if findings[0].Text != "Fulfillment returned HTTP 503 (service unavailability) on 1 cited attempt." ||
-		findings[1].Text != "Notification acknowledged 2 cited attempts." {
+	if findings[0].Text != "Fulfillment reported being temporarily unavailable on one attempt (HTTP 503)." ||
+		findings[1].Text != "Notification responded successfully on 2 attempts in the same window." {
 		t.Fatalf("unexpected summary: %+v", findings)
 	}
 	links := findings[1].Evidence
 	if len(links) != 2 || links[0].AttemptID != evidence[1].AttemptID || links[1].AttemptID != evidence[2].AttemptID {
 		t.Fatalf("expected two unique acknowledgment links: %+v", links)
+	}
+}
+
+func TestIncidentNarrativeCitesEvidenceForRecovery(t *testing.T) {
+	evidence := incidentEvalCases()[1].evidence.Attempts
+	failure, independent := evidence[0], evidence[1]
+	acknowledgment := failure
+	acknowledgment.AttemptID = "later-fulfillment-attempt"
+	acknowledgment.AttemptNo = 2
+	acknowledgment.Cause = "acknowledged"
+	acknowledgment.FinishedAt = failure.FinishedAt.Add(time.Second)
+	// Ollama selected the failure and the independent destination. The app
+	// includes an observed follow-up only when it matches the same delivery.
+	findings, ok := renderOllamaFindings(`{"findings":[{"samples":[2,3]}]}`, []store.IncidentAttempt{acknowledgment, failure, independent})
+	if !ok || len(findings) != 3 || findings[0].Evidence[0].AttemptID != failure.AttemptID ||
+		findings[1].Evidence[0].AttemptID != independent.AttemptID {
+		t.Fatalf("story should describe the failure before independent acknowledgments: %+v", findings)
+	}
+	recovery := findings[2]
+	if recovery.Text != "Fulfillment acknowledged a later attempt for one of the affected deliveries." ||
+		len(recovery.Evidence) != 2 || recovery.Evidence[0].AttemptID != failure.AttemptID ||
+		recovery.Evidence[1].AttemptID != acknowledgment.AttemptID {
+		t.Fatalf("recovery should cite the earlier failure and later response: %+v", recovery)
+	}
+
+	acknowledgment.EventID = "unrelated-event"
+	findings = summarizeIncidentAttempts([]store.IncidentAttempt{failure, acknowledgment})
+	if strings.Contains(findings[1].Text, "affected deliveries") {
+		t.Fatalf("one event's response cannot establish recovery of another: %+v", findings[1])
 	}
 }

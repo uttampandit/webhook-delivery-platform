@@ -514,6 +514,8 @@ describe("EventBrowser", () => {
 it.each(["openai", "ollama"])("requests a %s explanation only on click and opens the cited attempt", async (source) => {
   session.logout(null);
   const detail = detailFixture();
+  const attemptId = "f0000000-0000-4000-8000-000000000001";
+  detail.deliveries[0].attempts[0].id = attemptId;
   const explainPath = "/v1/destinations/activity/explanation";
   const evidence = {
     event_id: detail.id, attempt_id: detail.deliveries[0].attempts[0].id,
@@ -549,13 +551,29 @@ it.each(["openai", "ollama"])("requests a %s explanation only on click and opens
   expect(screen.getByRole("heading", { name: "AI explanation" })).toBeTruthy();
   expect(screen.getByText("The receiver outcome is unknown.")).toBeTruthy();
   expect(Boolean(screen.queryByText("Generated locally with Ollama."))).toBe(source === "ollama");
-  const evidenceDisclosure = screen.getByText("View 1 cited attempt");
+  const evidenceDisclosure = screen.getByText("View all 1 source attempt");
   expect(evidenceDisclosure.closest("details")?.open).toBe(false);
-  fireEvent.click(evidenceDisclosure);
-  expect(evidenceDisclosure.closest("details")?.open).toBe(true);
-  const citation = screen.getByRole("button", { name: /fulfillment.*attempt 1.*event/ });
+  const citation = screen.getByText("[1]", { exact: true, selector: "a" });
+  const href = `/?event=${detail.id}&attempt=${attemptId}`;
+  expect(citation.getAttribute("href")).toBe(href);
   await act(async () => fireEvent.click(citation));
-  await waitFor(() => expect(document.activeElement?.id).toBe("attempt-attempt-1"));
+  await waitFor(() => expect(document.activeElement?.id).toBe(`attempt-${attemptId}`));
   await act(async () => fireEvent.click(screen.getByRole("button", { name: /Back to events/ })));
   expect(document.activeElement).toBe(citation);
+  fireEvent.click(evidenceDisclosure);
+  expect(evidenceDisclosure.closest("details")?.open).toBe(true);
+  expect(screen.getAllByRole("link", { name: /Citation 1.*fulfillment.*attempt 1.*event/ })).toHaveLength(2);
+
+  const priorURL = window.location.href;
+  window.history.replaceState(null, "", href);
+  try {
+    cleanup();
+    session.logout(null);
+    render(<App />);
+    fireEvent.change(screen.getByLabelText("API token"), { target: { value: "incident-operator" } });
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Connect" })));
+    await waitFor(() => expect(document.activeElement?.id).toBe(`attempt-${attemptId}`));
+  } finally {
+    window.history.replaceState(null, "", priorURL);
+  }
 });

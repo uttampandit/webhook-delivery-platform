@@ -140,7 +140,8 @@ def fetch(path, method="GET"):
 
 result = fetch("/v1/destinations/activity/explanation", "POST")
 links = [link for finding in result["findings"] for link in finding["evidence"]]
-if (result["source"] != "rules" or not 0 < len(links) == result["sample_size"] <= 20 or
+unique_attempts = {link["attempt_id"] for link in links}
+if (result["source"] != "rules" or not 0 < len(unique_attempts) == result["sample_size"] <= 20 or
         not any(row["destination"] == "fulfillment" and row["cause"] == "http_503" for row in links) or
         not any(row["destination"] == "notification" and row["cause"] == "acknowledged" for row in links)):
     sys.exit("Incident smoke failed to retain outage and acknowledgment evidence.")
@@ -155,7 +156,7 @@ for link in links:
                    for attempt in delivery["attempts"])
                for delivery in events[event_id]["deliveries"]):
         sys.exit("Incident citation did not resolve to an observed attempt.")
-print(f"Incident rules summary passed against the real outage. Verified {len(links)} attempt links.")
+print(f"Incident rules summary passed against the real outage. Verified {len(unique_attempts)} unique attempt links.")
 PYTHON
 make compose-smoke
 make down

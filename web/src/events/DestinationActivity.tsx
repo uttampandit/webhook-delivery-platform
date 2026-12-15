@@ -92,7 +92,7 @@ function DestinationActivityCard({
 
 export function DestinationActivity({ onFilter, onAttempt }: {
   onFilter: (filter: EventFilter) => void;
-  onAttempt?: (attempt: IncidentAttemptLinkDto, trigger: HTMLButtonElement) => void;
+  onAttempt?: (attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement) => void;
 }) {
   const [snapshot, setSnapshot] = useState<DestinationActivitySnapshotDto | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);

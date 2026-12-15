@@ -66,7 +66,7 @@ If `.env` already exists, keep it and skip `make init-env`; the helper refuses t
 
 ### Explain a delivery incident
 
-In **Delivery activity**, click **Explain incident** after running an outage or failure scenario. Expand **View cited attempts** under a finding to open the corresponding attempts in event history. The report covers up to five failures and five acknowledgments per destination from the previous five minutes.
+In **Delivery activity**, click **Explain incident** after running an outage or failure scenario. Follow the numbered links in the explanation to open the matching attempt in event history. **View all source attempts** lists the full evidence. The report covers up to five failures and five acknowledgments per destination from the previous five minutes.
 
 Set the provider in the private `.env` file, then apply it to a running stack with `docker compose up -d --build api`.
 

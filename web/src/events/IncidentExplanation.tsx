@@ -4,7 +4,7 @@ import type { IncidentAttemptLinkDto, IncidentExplanationDto } from "../api/dto"
 import { failureLabel } from "./eventFilter";
 
 export function IncidentExplanation({ onAttempt }: {
-  onAttempt: (attempt: IncidentAttemptLinkDto, trigger: HTMLButtonElement) => void;
+  onAttempt: (attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement) => void;
 }) {
   const [result, setResult] = useState<IncidentExplanationDto | null>(null);
   const [pending, setPending] = useState(false);
@@ -31,6 +31,36 @@ export function IncidentExplanation({ onAttempt }: {
     }
   }
 
+  const citations = new Map<string, { attempt: IncidentAttemptLinkDto; number: number }>();
+  for (const finding of result?.findings ?? []) {
+    for (const attempt of finding.evidence) {
+      if (!citations.has(attempt.attempt_id)) {
+        citations.set(attempt.attempt_id, { attempt, number: citations.size + 1 });
+      }
+    }
+  }
+
+  function citationLink(attempt: IncidentAttemptLinkDto, number: number, compact: boolean) {
+    const query = new URLSearchParams({ event: attempt.event_id, attempt: attempt.attempt_id });
+    const outcome = attempt.cause === "acknowledged" ? "Acknowledged" : failureLabel(attempt.cause);
+    const description = `${attempt.destination} · ${outcome} · attempt ${attempt.attempt_no} · event …${attempt.event_id.slice(-8)}`;
+    return (
+      <a
+        className="incident-citation"
+        href={`/?${query}`}
+        key={attempt.attempt_id}
+        aria-label={`Citation ${number}, ${description}`}
+        onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          onAttempt(attempt, event.currentTarget);
+        }}
+      >
+        [{number}]{!compact && ` ${description}`}
+      </a>
+    );
+  }
+
   return (
     <div className="incident-explanation">
       <button className="secondary-button" type="button" disabled={pending} onClick={() => void explain()}>
@@ -46,26 +76,25 @@ export function IncidentExplanation({ onAttempt }: {
             <p>No completed attempts in the last five minutes.</p>
           ) : (
             <>
-              <ul className="incident-findings">
-                {result.findings.map((finding) => (
-                  <li key={finding.text}>
-                    <p>{finding.text}</p>
-                    <details className="incident-evidence">
-                      <summary>View {finding.evidence.length} cited {finding.evidence.length === 1 ? "attempt" : "attempts"}</summary>
-                      <ul aria-label="Attempt evidence">
-                        {finding.evidence.map((attempt) => (
-                          <li key={attempt.attempt_id}>
-                            <button className="activity-link" type="button" onClick={(event) => onAttempt(attempt, event.currentTarget)}>
-                              {attempt.destination} · {attempt.cause === "acknowledged" ? "Acknowledged" : failureLabel(attempt.cause)}
-                              {" · "}attempt {attempt.attempt_no} · event …{attempt.event_id.slice(-8)}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  </li>
+              <p className="incident-narrative">
+                {result.findings.map((finding, index) => (
+                  <span key={finding.text}>
+                    {index > 0 && " "}{finding.text}
+                    {finding.evidence.slice(0, 2).map((attempt) => {
+                      const citation = citations.get(attempt.attempt_id);
+                      return citation && citationLink(citation.attempt, citation.number, true);
+                    })}
+                  </span>
                 ))}
-              </ul>
+              </p>
+              <details className="incident-evidence">
+                <summary>View all {citations.size} {citations.size === 1 ? "source attempt" : "source attempts"}</summary>
+                <ol aria-label="Attempt evidence">
+                  {Array.from(citations.values(), ({ attempt, number }) => (
+                    <li key={attempt.attempt_id}>{citationLink(attempt, number, false)}</li>
+                  ))}
+                </ol>
+              </details>
               <p className="supporting-copy">{result.uncertainty}</p>
               <p className="incident-sample">
                 Reviewed {result.sample_size} {result.sample_size === 1 ? "attempt" : "attempts"} from the five minutes ending{" "}
