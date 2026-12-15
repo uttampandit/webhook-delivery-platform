@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { apiClient } from "./api/apiClient";
-import type { DestinationDto } from "./api/dto";
+import type { DestinationDto, IncidentAttemptLinkDto } from "./api/dto";
 import { session } from "./auth/memorySession";
 import { DestinationActivity } from "./events/DestinationActivity";
 import type { EventFilter } from "./events/eventFilter";
-import { EventBrowser } from "./events/EventBrowser";
+import { EventBrowser, type AttemptSelection } from "./events/EventBrowser";
 import type { PendingReplays } from "./events/ReplayAction";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -165,7 +165,11 @@ export default function App() {
 
 function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] }) {
   const [pendingReplays] = useState<PendingReplays>(() => new Map());
-  const [selection, setSelection] = useState<{ filter: EventFilter | null; revision: number }>({
+  const [selection, setSelection] = useState<{
+    filter: EventFilter | null;
+    revision: number;
+    evidence?: AttemptSelection;
+  }>({
     filter: null, revision: 0,
   });
 
@@ -173,15 +177,24 @@ function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] })
     setSelection(({ revision }) => ({ filter, revision: revision + 1 }));
   }
 
+  function selectAttempt(attempt: IncidentAttemptLinkDto, trigger: HTMLButtonElement): void {
+    setSelection(({ revision }) => ({
+      filter: null,
+      revision: revision + 1,
+      evidence: { eventId: attempt.event_id, attemptId: attempt.attempt_id, trigger },
+    }));
+  }
+
   return (
     <>
-      <DestinationActivity onFilter={selectFilter} />
+      <DestinationActivity onFilter={selectFilter} onAttempt={selectAttempt} />
       <EventBrowser
         key={selection.revision}
         destinations={destinations}
         filter={selection.filter}
         replayCache={pendingReplays}
-        focusOnMount={selection.revision > 0}
+        focusOnMount={selection.revision > 0 && !selection.evidence}
+        initialAttempt={selection.evidence}
         onClearFilter={() => selectFilter(null)}
       />
     </>

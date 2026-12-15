@@ -88,6 +88,10 @@ services:
       DATABASE_URL: *compose-database-url
       API_TOKEN: ${API_TOKEN:?Set API_TOKEN in .env}
       DEMO_CONTROL_TOKEN: ${DEMO_CONTROL_TOKEN:?Set DEMO_CONTROL_TOKEN in .env}
+      INCIDENT_AI_PROVIDER: ${INCIDENT_AI_PROVIDER:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
       WEB_STATIC_DIR: /app/web
     ports:
       - "127.0.0.1:${API_HOST_PORT:-8080}:8080"

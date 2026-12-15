@@ -7,6 +7,7 @@ import type {
   EventCreateResponseDto,
   EventDetailDto,
   EventListDto,
+  IncidentExplanationDto,
   ReplayResponseDto,
 } from "./dto";
 
@@ -29,6 +30,10 @@ export class ApiClient {
 
   async getDestinationActivity(signal?: AbortSignal): Promise<DestinationActivitySnapshotDto> {
     return this.getJson("/v1/destinations/activity", isDestinationActivitySnapshot, signal);
+  }
+
+  async explainIncident(signal?: AbortSignal): Promise<IncidentExplanationDto> {
+    return this.requestJson("/v1/destinations/activity/explanation", isIncidentExplanation, signal, { method: "POST" }, false, 30_000);
   }
 
   async getEvents(
@@ -110,13 +115,14 @@ export class ApiClient {
     signal: AbortSignal | undefined,
     init: RequestInit,
     preservePayload = false,
+    timeoutMs = API_REQUEST_TIMEOUT_MS,
   ): Promise<T> {
     const request = session.beginRequest(signal);
     let timedOut = false;
     const deadline = window.setTimeout(() => {
       timedOut = true;
       request.abort();
-    }, API_REQUEST_TIMEOUT_MS);
+    }, timeoutMs);
     try {
       const headers = new Headers(init.headers);
       headers.set("Authorization", `Bearer ${request.token}`);
@@ -201,6 +207,25 @@ function isCount(value: unknown): value is number {
 
 function isTimestamp(value: unknown): value is string {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isIncidentExplanation(value: unknown): value is IncidentExplanationDto {
+  return isRecord(value)
+    && (value.source === "rules" || value.source === "openai" || value.source === "ollama")
+    && isTimestamp(value.sampled_at)
+    && isCount(value.sample_size)
+    && typeof value.uncertainty === "string"
+    && Array.isArray(value.findings)
+    && value.findings.every((finding: unknown) => isRecord(finding)
+      && typeof finding.text === "string"
+      && Array.isArray(finding.evidence)
+      && finding.evidence.every((attempt: unknown) => isRecord(attempt)
+        && typeof attempt.event_id === "string"
+        && typeof attempt.attempt_id === "string"
+        && typeof attempt.destination === "string"
+        && isCount(attempt.attempt_no)
+        && typeof attempt.cause === "string"
+        && isTimestamp(attempt.finished_at)));
 }
 
 function isDestinationActivitySnapshot(value: unknown): value is DestinationActivitySnapshotDto {

@@ -223,3 +223,46 @@ func TestSigningKeyLookupIsolationAndCopies(t *testing.T) {
 		t.Fatal("oversized signing key accepted")
 	}
 }
+
+func TestIncidentAIProviderSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name, provider, key, origin, mode, wantProvider, wantOrigin string
+		invalid                                                     bool
+	}{
+		{name: "default rules", wantProvider: "rules"},
+		{name: "existing key", key: "provider-fixture", wantProvider: "openai"},
+		{name: "explicit rules", provider: "rules", key: "provider-fixture", wantProvider: "rules"},
+		{name: "local compose", provider: "ollama", key: "provider-fixture", wantProvider: "ollama", wantOrigin: "http://host.docker.internal:11434"},
+		{name: "local host", provider: "ollama", mode: "host", wantProvider: "ollama", wantOrigin: "http://127.0.0.1:11434"},
+		{name: "local override", provider: "ollama", origin: "http://[::1]:12034/", wantProvider: "ollama", wantOrigin: "http://[::1]:12034"},
+		{name: "remote override", provider: "ollama", origin: "http://example.invalid:11434", invalid: true},
+		{name: "path override", provider: "ollama", origin: "http://localhost:11434/api/chat", invalid: true},
+		{name: "unknown provider", provider: "other", invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := validEnvironment()
+			if tc.mode != "" {
+				values["RUN_MODE"] = tc.mode
+			}
+			values["INCIDENT_AI_PROVIDER"] = tc.provider
+			values["OPENAI_API_KEY"] = tc.key
+			values["OLLAMA_URL"] = tc.origin
+			got, err := LoadFrom(ServiceAPI, mapLookup(values))
+			if tc.invalid {
+				if err == nil {
+					t.Fatal("invalid provider configuration accepted")
+				}
+				return
+			}
+			if err != nil || got.IncidentAIProvider() != tc.wantProvider || got.OllamaURL() != tc.wantOrigin {
+				t.Fatalf("provider=%q origin=%q error=%v", got.IncidentAIProvider(), got.OllamaURL(), err)
+			}
+			if tc.wantProvider == "ollama" && got.OllamaModel() != "qwen3:4b-instruct" {
+				t.Fatalf("unexpected Ollama model %q", got.OllamaModel())
+			}
+			if tc.wantProvider != "openai" && got.OpenAIAPIKey() != "" {
+				t.Fatal("OpenAI key retained by another provider")
+			}
+		})
+	}
+}

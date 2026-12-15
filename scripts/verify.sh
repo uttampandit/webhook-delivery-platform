@@ -15,6 +15,9 @@ fi
 set -a
 . ./.env
 set +a
+# The release gate verifies the offline rules path without paid API calls.
+export INCIDENT_AI_PROVIDER=rules
+export OPENAI_API_KEY=
 
 if [ -z "${TEST_DATABASE_ADMIN_URL:-}" ]; then
 	printf '%s\n' 'TEST_DATABASE_ADMIN_URL is required for isolated PostgreSQL integration tests.' >&2
@@ -121,6 +124,39 @@ unset GOFLAGS
 make demo
 docker compose exec -T api /app/democtl outage-drill > "$scratch_dir/outage-drill.json"
 printf '%s\n' 'Destination outage drill passed.'
+python3 - "$API_HOST_PORT" <<'PYTHON'
+import json
+import os
+import sys
+from urllib.request import Request, urlopen
+
+base_url = f"http://127.0.0.1:{sys.argv[1]}"
+headers = {"Authorization": "Bearer " + os.environ["API_TOKEN"]}
+
+def fetch(path, method="GET"):
+    request = Request(base_url + path, headers=headers, method=method)
+    with urlopen(request, timeout=10) as response:
+        return json.load(response)
+
+result = fetch("/v1/destinations/activity/explanation", "POST")
+links = [link for finding in result["findings"] for link in finding["evidence"]]
+if (result["source"] != "rules" or not 0 < len(links) == result["sample_size"] <= 20 or
+        not any(row["destination"] == "fulfillment" and row["cause"] == "http_503" for row in links) or
+        not any(row["destination"] == "notification" and row["cause"] == "acknowledged" for row in links)):
+    sys.exit("Incident smoke failed to retain outage and acknowledgment evidence.")
+
+events = {}
+for link in links:
+    event_id = link["event_id"]
+    if event_id not in events:
+        events[event_id] = fetch("/v1/events/" + event_id)
+    if not any(delivery["destination_code"] == link["destination"] and
+               any(attempt["id"] == link["attempt_id"] and attempt["attempt_no"] == link["attempt_no"]
+                   for attempt in delivery["attempts"])
+               for delivery in events[event_id]["deliveries"]):
+        sys.exit("Incident citation did not resolve to an observed attempt.")
+print(f"Incident rules summary passed against the real outage. Verified {len(links)} attempt links.")
+PYTHON
 make compose-smoke
 make down
 make up

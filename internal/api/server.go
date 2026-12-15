@@ -16,6 +16,7 @@ import (
 )
 
 type Repository interface {
+	ReadIncidentEvidence(context.Context, string) (store.IncidentEvidence, error)
 	ReadDestinationActivity(context.Context, string) (store.DestinationActivitySnapshot, error)
 	Replay(context.Context, string, string, string, string, int) (store.ReplayResult, error)
 	Ping(context.Context) error
@@ -28,10 +29,11 @@ type Repository interface {
 }
 
 type Server struct {
-	settings   config.Settings
-	repository Repository
-	registry   config.Registry
-	metrics    *telemetry.Metrics
+	settings      config.Settings
+	repository    Repository
+	registry      config.Registry
+	metrics       *telemetry.Metrics
+	incidentModel incidentModel
 }
 
 func NewHandler(settings config.Settings, repository Repository) http.Handler {
@@ -40,6 +42,14 @@ func NewHandler(settings config.Settings, repository Repository) http.Handler {
 
 func NewHandlerWithMetrics(settings config.Settings, repository Repository, metrics *telemetry.Metrics) http.Handler {
 	server := &Server{settings: settings, repository: repository, registry: settings.Registry(), metrics: metrics}
+	switch settings.IncidentAIProvider() {
+	case "openai":
+		if key := settings.OpenAIAPIKey(); key != "" {
+			server.incidentModel = newOpenAIIncidentModel(key)
+		}
+	case "ollama":
+		server.incidentModel = newOllamaIncidentModel(settings.OllamaURL(), settings.OllamaModel())
+	}
 	return requestIDMiddleware(server)
 }
 
@@ -115,6 +125,14 @@ func (server *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			server.replayDelivery(w, r, id)
+			return
+		}
+		if r.URL.Path == "/v1/destinations/activity/explanation" {
+			if r.Method != http.MethodPost {
+				methodNotAllowed(w, http.MethodPost)
+				return
+			}
+			server.explainIncident(w, r)
 			return
 		}
 		if r.URL.Path == "/v1/destinations/activity" {

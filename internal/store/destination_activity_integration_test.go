@@ -139,6 +139,41 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil || len(other.Items) != 0 || other.SampledAt.IsZero() {
 		t.Fatalf("other tenant snapshot=%+v err=%v", other, err)
 	}
+	evidence, err := repo.ReadIncidentEvidence(ctx, tenantID)
+	if err != nil || len(evidence.Attempts) != 5 || evidence.SampledAt.IsZero() {
+		t.Fatalf("incident evidence=%+v err=%v", evidence, err)
+	}
+	if latest := evidence.Attempts[0]; latest.EventID != ids["new"] ||
+		latest.AttemptID == "" || latest.AttemptNo != 3 || latest.Cause != "unconfirmed_timeout" {
+		t.Fatalf("latest incident attempt=%+v", latest)
+	}
+	_, err = db.Pool.Exec(ctx, `
+		INSERT INTO attempts (id, delivery_id, attempt_no, cycle_no, cycle_attempt_no, generation,
+			claim_token, outcome, started_at, finished_at, http_status, error_code)
+		SELECT gen_random_uuid(), d.id, seq, 2, 1, seq, gen_random_uuid(),
+			CASE WHEN seq = 20 THEN 'unconfirmed' ELSE 'http_failure' END,
+			statement_timestamp() - interval '15 seconds', statement_timestamp() - make_interval(secs => 30 - seq),
+			CASE WHEN seq <> 20 THEN 503 END, CASE WHEN seq = 20 THEN 'lease_expired' END
+		FROM deliveries d JOIN destinations target ON target.id = d.destination_id
+		CROSS JOIN generate_series(10, 20) seq
+		WHERE d.event_id = $1 AND target.code = 'fulfillment'`, ids["waiting"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	evidence, err = repo.ReadIncidentEvidence(ctx, tenantID)
+	if err != nil || len(evidence.Attempts) != 6 {
+		t.Fatalf("destination limit suppressed independent evidence: %+v err=%v", evidence, err)
+	}
+	if evidence.Attempts[0].Cause != "unconfirmed_lease_expired" {
+		t.Fatalf("lease expiry classification missing: %+v", evidence.Attempts[0])
+	}
+	if last := evidence.Attempts[5]; last.Destination != "notification" || last.Cause != "http_429" {
+		t.Fatalf("notification evidence missing: %+v", last)
+	}
+	otherEvidence, err := repo.ReadIncidentEvidence(ctx, "00000000-0000-4000-8000-000000000099")
+	if err != nil || len(otherEvidence.Attempts) != 0 || otherEvidence.SampledAt.IsZero() {
+		t.Fatalf("other tenant incident evidence=%+v err=%v", otherEvidence, err)
+	}
 }
 
 func intPointer(value int) *int { return &value }

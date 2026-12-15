@@ -16,21 +16,25 @@ import { type PendingReplays, ReplayAction } from "./ReplayAction";
 
 const PAGE_SIZE = 20;
 
+export type AttemptSelection = { eventId: string; attemptId: string; trigger: HTMLButtonElement };
+
 export function EventBrowser({
-  destinations = [], filter = null, focusOnMount = false, onClearFilter, replayCache,
+  destinations = [], filter = null, focusOnMount = false, onClearFilter, replayCache, initialAttempt,
 }: {
   destinations?: DestinationDto[];
   filter?: EventFilter | null;
   focusOnMount?: boolean;
   onClearFilter?: () => void;
   replayCache?: PendingReplays;
+  initialAttempt?: AttemptSelection;
 }) {
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(initialAttempt?.eventId ?? null);
+  const [selectedAttemptId, setSelectedAttemptId] = useState(initialAttempt?.attemptId);
 
   const [filteredCursor, setFilteredCursor] = useState<string | undefined>();
   const listHeading = useRef<HTMLHeadingElement>(null);
   const [pendingReplays] = useState<PendingReplays>(() => replayCache ?? new Map());
-  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const returnFocus = useRef<HTMLButtonElement | null>(initialAttempt?.trigger ?? null);
 
   useLayoutEffect(() => {
     if (selectedEventId !== null || returnFocus.current === null) return;
@@ -51,6 +55,7 @@ export function EventBrowser({
 
   function selectEvent(eventId: string, trigger: HTMLButtonElement): void {
     returnFocus.current = trigger;
+    setSelectedAttemptId(undefined);
     setSelectedEventId(eventId);
   }
 
@@ -87,6 +92,7 @@ export function EventBrowser({
       {selectedEventId !== null ? (
         <EventDetailView
           eventId={selectedEventId}
+          attemptId={selectedAttemptId}
           pendingReplays={pendingReplays}
           onBack={() => setSelectedEventId(null)}
         />
@@ -362,10 +368,12 @@ async function refreshDisplayedEvents(
 
 function EventDetailView({
   eventId,
+  attemptId,
   onBack,
   pendingReplays,
 }: {
   eventId: string;
+  attemptId?: string;
   onBack: () => void;
   pendingReplays: PendingReplays;
 }) {
@@ -375,6 +383,16 @@ function EventDetailView({
   const [refreshAfterConflict, setRefreshAfterConflict] = useState(false);
   const conflictRefresh = useRef<AbortController | null>(null);
   const detailRegion = useRef<HTMLElement>(null);
+  const focusedAttempt = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!event || !attemptId || focusedAttempt.current) return;
+    const row = document.getElementById(`attempt-${attemptId}`);
+    if (row && detailRegion.current?.contains(row)) {
+      focusedAttempt.current = true;
+      row.focus();
+    }
+  }, [event, attemptId]);
 
   useLayoutEffect(() => {
     detailRegion.current?.focus();
@@ -562,7 +580,12 @@ function DeliveryHistory({
       ) : (
         <ol aria-label={`${delivery.destination_code} attempt and replay timeline`} className="timeline">
           {timeline.map((entry) => (
-            <li className={`timeline-entry timeline-${entry.kind}`} key={entry.key}>
+            <li
+              className={`timeline-entry timeline-${entry.kind}`}
+              id={entry.kind === "attempt" ? entry.key : undefined}
+              key={entry.key}
+              tabIndex={entry.kind === "attempt" ? -1 : undefined}
+            >
               <time dateTime={entry.at}>{formatTime(entry.at)}</time>
               {entry.kind === "attempt" ? (
                 <AttemptSummary attempt={entry.value} />

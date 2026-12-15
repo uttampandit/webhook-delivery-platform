@@ -63,6 +63,10 @@ type Settings struct {
 	reaperInterval     time.Duration
 	dbStatementTimeout time.Duration
 	apiToken           string
+	openAIAPIKey       string
+	incidentAIProvider string
+	ollamaURL          string
+	ollamaModel        string
 	demoControlToken   string
 	signingKeys        map[string][]byte
 	receiverCode       string
@@ -145,6 +149,11 @@ func LoadFrom(service Service, lookup func(string) (string, bool)) (Settings, er
 	if service == ServiceAPI || service == ServiceDemoctl || service == ServiceBenchmark {
 		settings.apiToken, _, err = readSecret(lookup, "API_TOKEN")
 		if err != nil {
+			return Settings{}, err
+		}
+	}
+	if service == ServiceAPI {
+		if err := settings.readIncidentAI(lookup); err != nil {
 			return Settings{}, err
 		}
 	}
@@ -262,6 +271,10 @@ func (settings Settings) LeaseMargin() time.Duration        { return settings.le
 func (settings Settings) HTTPTimeout() time.Duration        { return settings.httpTimeout }
 func (settings Settings) ReaperInterval() time.Duration     { return settings.reaperInterval }
 func (settings Settings) DBStatementTimeout() time.Duration { return settings.dbStatementTimeout }
+func (settings Settings) IncidentAIProvider() string        { return settings.incidentAIProvider }
+func (settings Settings) OllamaURL() string                 { return settings.ollamaURL }
+func (settings Settings) OllamaModel() string               { return settings.ollamaModel }
+func (settings Settings) OpenAIAPIKey() string              { return settings.openAIAPIKey }
 func (settings Settings) APIToken() string                  { return settings.apiToken }
 func (settings Settings) DemoControlToken() string          { return settings.demoControlToken }
 func (settings Settings) ReceiverCode() string              { return settings.receiverCode }

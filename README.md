@@ -48,7 +48,7 @@ The dashboard provides token entry/logout, a local API connection status, config
 
 ## Stack and prerequisites
 
-Go standard-library HTTP and pgx, PostgreSQL 17, React/TypeScript with Vite, and Docker Compose. No broker, ORM, paid API or cloud dependency.
+Go standard-library HTTP and pgx, PostgreSQL 17, React/TypeScript with Vite, and Docker Compose. The core delivery workflow runs locally. The optional incident explainer supports OpenAI and local Ollama models.
 
 Use the repository's pinned tools: Go **1.27.3** (module language 1.27), Node **26.13.0**, npm **11.20.0**, and PostgreSQL **17.11** via Compose. Node/npm are needed for frontend scaffold checks. `make doctor` checks the local toolchain.
 
@@ -63,6 +63,40 @@ make demo
 ```
 
 If `.env` already exists, keep it and skip `make init-env`; the helper refuses to overwrite it. Compose builds the application image, waits for PostgreSQL health, applies migrations, seeds fixed destinations, and then waits for the API, worker, and both synthetic receivers. `make demo` prints five real event IDs and saves a sanitized report under `artifacts/demo/<run-id>/report.json`. Open [http://127.0.0.1:8080](http://127.0.0.1:8080), enter the `API_TOKEN` from `.env` privately, and inspect an event ID from the report. The dashboard keeps the token in page memory only. Never commit `.env`, paste credentials into commands or URLs, or include them in a recording or report.
+
+### Explain a delivery incident
+
+In **Delivery activity**, click **Explain incident** after running an outage or failure scenario. The result links to the sampled attempts in event history. The report covers up to five failures and five acknowledgments per destination from the previous five minutes.
+
+Set the provider in the private `.env` file, then apply it to a running stack with `docker compose up -d --build api`.
+
+| Setting | What to configure |
+| --- | --- |
+| `INCIDENT_AI_PROVIDER=ollama` | Start Ollama on your Mac and pull `qwen3:4b-instruct`. Override it with `OLLAMA_MODEL`. Compose defaults to `http://host.docker.internal:11434`, and host mode defaults to `http://127.0.0.1:11434`. Use `OLLAMA_URL` to change the local origin. |
+| `INCIDENT_AI_PROVIDER=openai` | Provide `OPENAI_API_KEY` for GPT-6.1 Terra. Only the API container receives the key. |
+| `INCIDENT_AI_PROVIDER=rules` | Use the rules-based summary. This is the fallback if the chosen model is unavailable. |
+
+For existing installations, an unset provider with an OpenAI key still selects OpenAI. With neither configured, the dashboard uses rules. Both models receive destination labels, classified outcomes, timestamps, and temporary sample numbers. Event IDs, payloads, URLs, and credentials stay in the app. Ollama groups evidence into findings and the app describes the recorded outcomes. The OpenAI provider also requests `store: false`.
+
+For the local option, run these commands in two terminals:
+
+```sh
+# Keep this running or use your existing local Ollama service.
+OLLAMA_NO_CLOUD=1 ollama serve
+```
+
+```sh
+ollama pull qwen3:4b-instruct
+docker compose up -d --build api
+```
+
+Compare model and rules explanations on synthetic HTTP 429, HTTP 503, worker interruption, and response loss. Look for accurate citations, useful comparisons across destinations, and uncertainty about receiver effects.
+
+```sh
+RUN_OLLAMA_INCIDENT_EVAL=1 go test -count=1 -v ./internal/api -run '^TestIncidentOllamaLiveEvaluation$'
+# With OPENAI_API_KEY exported, this requests four billable explanations.
+RUN_OPENAI_INCIDENT_EVAL=1 go test -count=1 -v ./internal/api -run '^TestIncidentOpenAILiveEvaluation$'
+```
 
 The optional finite benchmark requires those Compose services to already be healthy. It uses local fixed endpoints, a small bounded default load, and writes sanitized environment, database reconciliation, and raw samples under `artifacts/bench/<run-id>/`:
 

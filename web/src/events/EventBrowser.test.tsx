@@ -1,6 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventDetailDto, EventListItemDto } from "../api/dto";
+import App from "../App";
 import { session } from "../auth/memorySession";
 import { EventBrowser } from "./EventBrowser";
 
@@ -508,4 +509,49 @@ describe("EventBrowser", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+});
+
+it.each(["openai", "ollama"])("requests a %s explanation only on click and opens the cited attempt", async (source) => {
+  session.logout(null);
+  const detail = detailFixture();
+  const explainPath = "/v1/destinations/activity/explanation";
+  const evidence = {
+    event_id: detail.id, attempt_id: detail.deliveries[0].attempts[0].id,
+    destination: "fulfillment", attempt_no: 1, cause: "unconfirmed", finished_at: sharedTime,
+  };
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    switch (String(input)) {
+      case "/v1/destinations":
+        return Response.json({ items: [{ id: "fulfillment", code: "fulfillment" }] });
+      case "/v1/destinations/activity":
+        return Response.json({ sampled_at: sharedTime, window_seconds: 300, items: [] });
+      case explainPath:
+        expect(init?.method).toBe("POST");
+        expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer incident-operator");
+        return Response.json({
+          source, sampled_at: sharedTime, sample_size: 1,
+          findings: [{ text: "The sender recorded an unconfirmed attempt.", evidence: [evidence] }],
+          uncertainty: "The receiver outcome is unknown.",
+        });
+      case `/v1/events/${detail.id}`:
+        return Response.json(detail);
+      default:
+        return Response.json(listPage([], null));
+    }
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("API token"), { target: { value: "incident-operator" } });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Connect" })));
+  expect(fetchMock.mock.calls.some(([path]) => path === explainPath)).toBe(false);
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Explain incident" })));
+  expect(fetchMock.mock.calls.filter(([path]) => path === explainPath)).toHaveLength(1);
+  expect(screen.getByRole("heading", { name: "AI explanation" })).toBeTruthy();
+  expect(screen.getByText("The receiver outcome is unknown.")).toBeTruthy();
+  expect(Boolean(screen.queryByText("Generated locally with Ollama."))).toBe(source === "ollama");
+  const citation = screen.getByRole("button", { name: /fulfillment.*attempt 1.*event/ });
+  await act(async () => fireEvent.click(citation));
+  await waitFor(() => expect(document.activeElement?.id).toBe("attempt-attempt-1"));
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: /Back to events/ })));
+  expect(document.activeElement).toBe(citation);
 });

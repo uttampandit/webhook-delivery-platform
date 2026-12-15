@@ -12,6 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SECRET_KEYS = {
     "POSTGRES_PASSWORD",
     "API_TOKEN",
+    "OPENAI_API_KEY",
     "DEMO_CONTROL_TOKEN",
     "FULFILLMENT_SIGNING_KEY_V1",
     "NOTIFICATION_SIGNING_KEY_V1",

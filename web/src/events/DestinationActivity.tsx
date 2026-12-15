@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { apiClient } from "../api/apiClient";
-import type { DestinationActivityDto, DestinationActivitySnapshotDto } from "../api/dto";
+import type { DestinationActivityDto, DestinationActivitySnapshotDto, IncidentAttemptLinkDto } from "../api/dto";
 import { type EventFilter, failureLabel } from "./eventFilter";
+import { IncidentExplanation } from "./IncidentExplanation";
 import { useVisiblePolling } from "../api/useVisiblePolling";
 
 function duration(milliseconds: number): string {
@@ -89,7 +90,10 @@ function DestinationActivityCard({
   );
 }
 
-export function DestinationActivity({ onFilter }: { onFilter: (filter: EventFilter) => void }) {
+export function DestinationActivity({ onFilter, onAttempt }: {
+  onFilter: (filter: EventFilter) => void;
+  onAttempt?: (attempt: IncidentAttemptLinkDto, trigger: HTMLButtonElement) => void;
+}) {
   const [snapshot, setSnapshot] = useState<DestinationActivitySnapshotDto | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const status = useVisiblePolling(async (signal) => {
@@ -132,6 +136,7 @@ export function DestinationActivity({ onFilter }: { onFilter: (filter: EventFilt
           {snapshot.items.map((item) => <DestinationActivityCard item={item} sampledAt={snapshot.sampled_at} onFilter={onFilter} key={item.code} />)}
         </div>
       )}
+      {onAttempt && <IncidentExplanation onAttempt={onAttempt} />}
     </section>
   );
 }

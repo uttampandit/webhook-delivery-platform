@@ -953,3 +953,35 @@ h3 {
 .event-filter p {
   margin: 0.2rem 0 0;
 }
+
+.incident-explanation {
+  margin-top: 1rem;
+}
+
+.incident-explanation h4 {
+  margin-top: 0.9rem;
+}
+
+.incident-findings {
+  display: grid;
+  gap: 0.65rem;
+  padding-inline-start: 1.25rem;
+}
+
+.incident-findings p {
+  margin: 0;
+}
+
+.incident-findings ul {
+  padding-inline-start: 1.25rem;
+}
+
+.incident-findings .activity-link {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.timeline-entry:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

@@ -1,3 +1,20 @@
+export type IncidentAttemptLinkDto = {
+  event_id: string;
+  attempt_id: string;
+  destination: string;
+  attempt_no: number;
+  cause: string;
+  finished_at: string;
+};
+
+export type IncidentExplanationDto = {
+  source: "rules" | "openai" | "ollama";
+  sampled_at: string;
+  sample_size: number;
+  findings: { text: string; evidence: IncidentAttemptLinkDto[] }[];
+  uncertainty: string;
+};
+
 export type DestinationActivityDto = {
   code: string;
   failures: { cause: string; count: number; last_at: string }[];
