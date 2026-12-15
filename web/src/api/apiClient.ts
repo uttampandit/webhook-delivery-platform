@@ -220,6 +220,7 @@ function isIncidentExplanation(value: unknown): value is IncidentExplanationDto 
       && typeof finding.text === "string"
       && Array.isArray(finding.evidence)
       && finding.evidence.every((attempt: unknown) => isRecord(attempt)
+        && (attempt.delivery_status === undefined || typeof attempt.delivery_status === "string")
         && typeof attempt.event_id === "string"
         && typeof attempt.attempt_id === "string"
         && typeof attempt.destination === "string"

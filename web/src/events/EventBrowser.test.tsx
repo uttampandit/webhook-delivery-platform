@@ -681,3 +681,24 @@ it("counts a delivery once and checks its latest problem even after a previous s
     explain.mockRestore();
   }
 });
+
+it.each([
+  ["succeeded", "No manual retry is indicated"],
+  ["pending", "Let the worker finish"],
+  ["dead", "Check the stopped deliveries"],
+])("uses the %s delivery snapshot even when only a failure is cited", async (delivery_status, advice) => {
+  const attempt = { event_id: id9, attempt_id: "first", destination: "fulfillment",
+    attempt_no: 1, cause: "http_503", finished_at: sharedTime, delivery_status };
+  const explain = vi.spyOn(apiClient, "explainIncident").mockResolvedValue({
+    source: "ollama", sampled_at: sharedTime, sample_size: 1, uncertainty: "",
+    findings: [{ text: "Fulfillment returned 503.", evidence: [attempt] }],
+  });
+  try {
+    render(<IncidentExplanation onAttempt={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
+    expect(await screen.findByText(new RegExp(advice))).toBeTruthy();
+    expect(screen.queryByText(/outside this sample/)).toBeNull();
+  } finally {
+    explain.mockRestore();
+  }
+});

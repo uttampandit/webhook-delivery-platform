@@ -23,13 +23,14 @@ type incidentFinding struct {
 }
 
 type incidentAttemptLink struct {
-	EventID     string    `json:"event_id"`
-	AttemptID   string    `json:"attempt_id"`
-	Destination string    `json:"destination"`
-	AttemptNo   int       `json:"attempt_no"`
-	Cause       string    `json:"cause"`
-	FinishedAt  time.Time `json:"finished_at"`
-	HTTPStatus  *int      `json:"-"`
+	DeliveryStatus string    `json:"delivery_status,omitempty"`
+	EventID        string    `json:"event_id"`
+	AttemptID      string    `json:"attempt_id"`
+	Destination    string    `json:"destination"`
+	AttemptNo      int       `json:"attempt_no"`
+	Cause          string    `json:"cause"`
+	FinishedAt     time.Time `json:"finished_at"`
+	HTTPStatus     *int      `json:"-"`
 }
 
 type incidentExplanation struct {
@@ -176,7 +177,7 @@ func isLaterAcknowledgment(failure, acknowledgment store.IncidentAttempt) bool {
 
 func linkToAttempt(attempt store.IncidentAttempt) incidentAttemptLink {
 	return incidentAttemptLink{
-		EventID: attempt.EventID, AttemptID: attempt.AttemptID, Destination: attempt.Destination,
+		DeliveryStatus: attempt.DeliveryStatus, EventID: attempt.EventID, AttemptID: attempt.AttemptID, Destination: attempt.Destination,
 		AttemptNo: attempt.AttemptNo, Cause: attempt.Cause, FinishedAt: attempt.FinishedAt, HTTPStatus: attempt.HTTPStatus,
 	}
 }

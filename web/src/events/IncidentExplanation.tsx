@@ -76,13 +76,19 @@ export function IncidentExplanation({ onAttempt }: {
     if (a.attempt_no > (problems.get(key)?.attempt.attempt_no ?? 0)) problems.set(key, citation);
   }
   const needsReview = [...problems.values()].filter(({ attempt: problem }) =>
-    !citedAttempts.some(({ attempt: reply }) =>
+    problem.delivery_status ? problem.delivery_status !== "succeeded" : !citedAttempts.some(({ attempt: reply }) =>
       reply.event_id === problem.event_id && reply.destination === problem.destination &&
       reply.cause === "acknowledged" && reply.attempt_no > problem.attempt_no &&
       Date.parse(reply.finished_at) > Date.parse(problem.finished_at)));
 
+  const hasStatus = problems.size > 0 && [...problems.values()].every(({ attempt }) => attempt.delivery_status);
+  const stopped = needsReview.filter(({ attempt }) => attempt.delivery_status === "dead").length;
+  const waiting = needsReview.length - stopped;
   const reviewServices = [...new Set(needsReview.map(({ attempt }) => attempt.destination))];
-  const takeaway = needsReview.length
+  const takeaway = hasStatus
+    ? stopped ? "Automatic retries stopped for some deliveries"
+      : waiting ? "Delivery is still in progress" : "All affected deliveries shown here succeeded"
+    : needsReview.length
     ? `Check ${reviewServices.join(" and ")} before retrying`
     : problems.size
       ? "All affected deliveries shown here got a later reply"
@@ -143,12 +149,15 @@ export function IncidentExplanation({ onAttempt }: {
               <div className="incident-takeaway">
                 <strong>{takeaway}</strong>
                 {problems.size > 0 && (
-                  <span>{problems.size === 1
+                  hasStatus ? (
+                    <span>Delivery status at {new Date(result.sampled_at).toLocaleTimeString()} · {problems.size - needsReview.length} succeeded · {waiting} pending or in progress · {stopped} stopped.</span>
+                  ) : <span>{problems.size === 1
                     ? needsReview.length ? "No successful reply appears after the latest problem in this sample." : "The service replied successfully on a later attempt."
                     : `Of ${problems.size} affected deliveries cited, ${problems.size - needsReview.length} received a successful reply after the latest problem.`}</span>
                 )}
               </div>
               <div className="incident-narrative">
+                {hasStatus && <strong>What the sampled attempts show</strong>}
                 {result.findings.map((finding) => (
                   <p key={finding.text}>
                     {finding.text}
@@ -162,17 +171,22 @@ export function IncidentExplanation({ onAttempt }: {
               {problems.size > 0 && (
                 <div className="incident-comparison">
                   <h5>Should I retry?</h5>
+                  {hasStatus && problems.size - needsReview.length > comparisons.length && (
+                    <p>The delivery records confirm more successes than the paired attempts in this report show. A successful retry can fall outside the five most recent replies sampled per service.</p>
+                  )}
                   {needsReview.length === 0 ? (
                     <p>No manual retry is indicated for these deliveries.</p>
                   ) : (
                     <>
-                      <p>{problems.size === 1 ? "Check the delivery status." : `Check ${needsReview.length} of ${problems.size} affected deliveries.`} A later reply may be outside this sample. Open an attempt to see the current status.</p>
+                      {hasStatus ? (
+                        <p>{waiting > 0 && "Let the worker finish the pending deliveries. "}{stopped > 0 && "Check the stopped deliveries below. Fix the cause and verify receiver records before replaying."}</p>
+                      ) : <p>{problems.size === 1 ? "Check the delivery status." : `Check ${needsReview.length} of ${problems.size} affected deliveries.`} A later reply may be outside this sample. Open an attempt to see the current status.</p>}
                       <ul>
-                        {needsReview.slice(0, 3).map(({ attempt, number }) => (
-                          <li key={attempt.attempt_id}>{citationLink(attempt, number, false, true)}</li>
+                        {needsReview.slice().sort((a, b) => Number(b.attempt.delivery_status === "dead") - Number(a.attempt.delivery_status === "dead")).map(({ attempt, number }) => (
+                          <li key={attempt.attempt_id}>{attempt.delivery_status === "dead" && <strong>Stopped · </strong>}{citationLink(attempt, number, false, true)}</li>
                         ))}
                       </ul>
-                      <p>If a retry is scheduled, let the worker try again. If the delivery is dead, automatic attempts have stopped. Resolve the cause and check for duplicate work before choosing <strong>Replay delivery</strong>.</p>
+                      {!hasStatus && <p>If a retry is scheduled, let the worker try again. If the delivery is dead, automatic attempts have stopped. Resolve the cause and check for duplicate work before choosing <strong>Replay delivery</strong>.</p>}
                     </>
                   )}
                 </div>

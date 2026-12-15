@@ -144,7 +144,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 		t.Fatalf("incident evidence=%+v err=%v", evidence, err)
 	}
 	if latest := evidence.Attempts[0]; latest.EventID != ids["new"] ||
-		latest.AttemptID == "" || latest.AttemptNo != 3 || latest.Cause != "unconfirmed_timeout" {
+		latest.DeliveryStatus != "dead" || latest.AttemptID == "" || latest.AttemptNo != 3 || latest.Cause != "unconfirmed_timeout" {
 		t.Fatalf("latest incident attempt=%+v", latest)
 	}
 	_, err = db.Pool.Exec(ctx, `
@@ -167,7 +167,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if evidence.Attempts[0].Cause != "unconfirmed_lease_expired" {
 		t.Fatalf("lease expiry classification missing: %+v", evidence.Attempts[0])
 	}
-	if last := evidence.Attempts[5]; last.Destination != "notification" || last.Cause != "http_429" {
+	if last := evidence.Attempts[5]; last.DeliveryStatus != "succeeded" || last.Destination != "notification" || last.Cause != "http_429" {
 		t.Fatalf("notification evidence missing: %+v", last)
 	}
 	otherEvidence, err := repo.ReadIncidentEvidence(ctx, "00000000-0000-4000-8000-000000000099")

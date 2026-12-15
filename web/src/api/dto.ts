@@ -1,4 +1,5 @@
 export type IncidentAttemptLinkDto = {
+  delivery_status?: string;
   event_id: string;
   attempt_id: string;
   destination: string;
