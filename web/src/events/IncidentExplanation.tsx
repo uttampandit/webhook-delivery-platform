@@ -39,6 +39,22 @@ export function IncidentExplanation({ onAttempt }: {
       }
     }
   }
+  const citedAttempts = Array.from(citations.values());
+  const comparisons: { earlier: typeof citedAttempts[number]; later: typeof citedAttempts[number] }[] = [];
+  for (const later of citedAttempts) {
+    const sameDelivery = (attempt: IncidentAttemptLinkDto) =>
+      later.attempt.event_id === attempt.event_id && later.attempt.destination === attempt.destination;
+    if (later.attempt.cause !== "acknowledged" || comparisons.some((pair) => sameDelivery(pair.later.attempt))) continue;
+    const earlier = citedAttempts.reduce<typeof later | undefined>((closest, candidate) => {
+      const attempt = candidate.attempt;
+      if (attempt.cause === "acknowledged" || !sameDelivery(attempt) ||
+          attempt.attempt_no >= later.attempt.attempt_no ||
+          Date.parse(attempt.finished_at) >= Date.parse(later.attempt.finished_at)) return closest;
+      return closest && closest.attempt.attempt_no >= attempt.attempt_no ? closest : candidate;
+    }, undefined);
+    if (earlier) comparisons.push({ earlier, later });
+    if (comparisons.length === 3) break;
+  }
 
   function citationLink(attempt: IncidentAttemptLinkDto, number: number, compact: boolean) {
     const query = new URLSearchParams({ event: attempt.event_id, attempt: attempt.attempt_id });
@@ -87,6 +103,20 @@ export function IncidentExplanation({ onAttempt }: {
                   </p>
                 ))}
               </div>
+              {comparisons.length > 0 && (
+                <div className="incident-comparison">
+                  <h5>What changed on a later attempt</h5>
+                  <p>Each example follows the same event sent to the same service. A successful reply confirms that the service responded.</p>
+                  <ul>
+                    {comparisons.map(({ earlier, later }) => (
+                      <li key={later.attempt.attempt_id}>
+                        <span>{citationLink(earlier.attempt, earlier.number, false)}</span>
+                        <span>{citationLink(later.attempt, later.number, false)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <details className="incident-evidence">
                 <summary>View delivery attempts ({citations.size})</summary>
                 <ol aria-label="Attempt evidence">

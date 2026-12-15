@@ -995,6 +995,32 @@ h3 {
   white-space: nowrap;
 }
 
+.incident-comparison {
+  margin-top: 0.9rem;
+  padding: 0.75rem;
+  background: #f4f8f5;
+  border-radius: 0.5rem;
+}
+
+.incident-comparison h5,
+.incident-comparison p {
+  margin: 0 0 0.4rem;
+}
+
+.incident-comparison ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-comparison li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+}
+
 .incident-evidence {
   margin-top: 0.75rem;
 }

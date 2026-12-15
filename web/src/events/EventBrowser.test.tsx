@@ -1,9 +1,11 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EventDetailDto, EventListItemDto } from "../api/dto";
 import App from "../App";
 import { session } from "../auth/memorySession";
 import { EventBrowser } from "./EventBrowser";
+import { IncidentExplanation } from "./IncidentExplanation";
+import { apiClient } from "../api/apiClient";
 
 const sharedTime = "2026-11-12T10:00:00.000Z";
 const id9 = "90000000-0000-4000-8000-000000000009";
@@ -509,6 +511,44 @@ describe("EventBrowser", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+});
+
+it("compares the cited outcomes for the same delivery and excludes unrelated responses", async () => {
+  const earlier = {
+    event_id: id9, attempt_id: "earlier", destination: "fulfillment",
+    attempt_no: 1, cause: "http_503", finished_at: sharedTime,
+  };
+  const later = {
+    ...earlier, attempt_id: "later", attempt_no: 2,
+    cause: "acknowledged", finished_at: "2026-11-12T10:00:05.000Z",
+  };
+  const explain = vi.spyOn(apiClient, "explainIncident").mockResolvedValue({
+    source: "ollama", sampled_at: later.finished_at, sample_size: 5, uncertainty: "",
+    findings: [
+      { text: "Fulfillment reported being unavailable.", evidence: [earlier] },
+      { text: "Later responses were recorded.", evidence: [
+        { ...later, attempt_id: "another-service", destination: "notification" },
+        { ...later, attempt_id: "another-event", event_id: id8 },
+        { ...later, attempt_id: "too-soon", finished_at: "2026-11-12T09:59:59.000Z" },
+        later,
+      ] },
+    ],
+  });
+  try {
+    const onAttempt = vi.fn();
+    render(<IncidentExplanation onAttempt={onAttempt} />);
+    fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
+    const title = await screen.findByRole("heading", { name: "What changed on a later attempt" });
+    const comparison = within(title.parentElement!);
+    const links = comparison.getAllByRole("link");
+    expect(links).toHaveLength(2);
+    expect(links[0].textContent).toContain("HTTP 503 · attempt 1");
+    expect(links[1].textContent).toContain("Acknowledged · attempt 2");
+    fireEvent.click(links[1]);
+    expect(onAttempt).toHaveBeenCalledWith(later, links[1]);
+  } finally {
+    explain.mockRestore();
+  }
 });
 
 it.each(["openai", "ollama"])("requests a %s explanation only on click and opens the cited attempt", async (source) => {
