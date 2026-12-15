@@ -979,6 +979,10 @@ h3 {
   line-height: 1.65;
 }
 
+.incident-narrative p {
+  margin: 0.65rem 0 0;
+}
+
 .incident-citation {
   color: #21614a;
   font-size: 0.85rem;

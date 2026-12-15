@@ -76,17 +76,17 @@ export function IncidentExplanation({ onAttempt }: {
             <p>No completed attempts in the last five minutes.</p>
           ) : (
             <>
-              <p className="incident-narrative">
-                {result.findings.map((finding, index) => (
-                  <span key={finding.text}>
-                    {index > 0 && " "}{finding.text}
+              <div className="incident-narrative">
+                {result.findings.map((finding) => (
+                  <p key={finding.text}>
+                    {finding.text}
                     {finding.evidence.slice(0, 2).map((attempt) => {
                       const citation = citations.get(attempt.attempt_id);
                       return citation && citationLink(citation.attempt, citation.number, true);
                     })}
-                  </span>
+                  </p>
                 ))}
-              </p>
+              </div>
               <details className="incident-evidence">
                 <summary>View delivery attempts ({citations.size})</summary>
                 <ol aria-label="Attempt evidence">

@@ -22,8 +22,12 @@ The input lists observed outcomes in order from newest to oldest. The webhook se
 
 Only describe recovery if a later acknowledgment and an earlier failure have the same event_sample and destination. Cite both observations for a recovery claim.`
 
+const ollamaExtendedIncidentInstructions = `Write a conversational incident report for someone new to webhooks. The verified notes describe a five-minute sample. Write up to three short paragraphs. Explain what the recorded responses mean for those particular requests. A 503 is an error response: the order fulfillment service replied to say it was unavailable. A successful response only confirms that the service replied. A later response on a retry can show the sender heard back for a request that got an earlier error. The records cannot say what happened inside either service. Avoid these words: processed, process, processing, committed, applied, delivered, recovered. Keep reference numbers in each samples array and out of the prose. Preserve uncertainty and avoid claims about the whole service, the root cause, or when the incident ended.`
+
+const ollamaExtendedIncidentQuestion = "\n\nWhat went wrong, what kept responding, and what could the sender tell from later attempts? Explain it in your own words using about two sentences per paragraph."
+
 var ollamaUnsupportedClaims = regexp.MustCompile(`(?i)\b(delivered|processed|committed|applied|worker (died|crashed|was killed))\b`)
-var ollamaRecoveryClaim = regexp.MustCompile(`(?i)\b(recovered|recovery|later (acknowledged|responded)|subsequently (acknowledged|responded)|responded (on|after) (a|the) retry)\b`)
+var ollamaRecoveryClaim = regexp.MustCompile(`(?i)\b(recovered|recovery|later (acknowledged|responded)|acknowledged later|subsequently (acknowledged|responded)|responded (on|after) (a|the) retry|got a response on a retry)\b`)
 var ollamaHTTPStatus = regexp.MustCompile(`(?i)\b(?:HTTP[ -]?)?([2-5][0-9]{2})s?\b`)
 
 var ollamaSampleMarker = regexp.MustCompile(`(?i) +\(samples? #?[0-9]+(?:[, ]+[0-9]+)*\)`)
@@ -91,16 +95,30 @@ func (model *ollamaIncidentModel) explain(ctx context.Context, attempts []store.
 
 	attempts = slices.Clone(attempts)
 	sort.SliceStable(attempts, func(i, j int) bool { return attempts[i].FinishedAt.After(attempts[j].FinishedAt) })
-	evidence, ok := marshalIncidentObservations(attempts, true)
+	instructions := ollamaIncidentInstructions
+	tokenLimit := 220
+	var evidence []byte
+	var ok bool
+	if len(attempts) > 2 {
+		instructions = ollamaExtendedIncidentInstructions
+		tokenLimit = 320
+		evidence, ok = marshalOllamaIncidentNotes(attempts)
+	} else {
+		evidence, ok = marshalIncidentObservations(attempts, true)
+	}
 	if !ok {
 		return nil, false
 	}
+	userMessage := string(evidence)
+	if len(attempts) > 2 {
+		userMessage += ollamaExtendedIncidentQuestion
+	}
 	body, err := json.Marshal(map[string]any{
 		"model": model.model, "stream": false, "think": false, "format": incidentOutputSchema,
-		"options": map[string]any{"temperature": 0, "num_predict": 220},
+		"options": map[string]any{"temperature": 0, "num_predict": tokenLimit},
 		"messages": []map[string]string{
-			{"role": "system", "content": ollamaIncidentInstructions},
-			{"role": "user", "content": string(evidence)},
+			{"role": "system", "content": instructions},
+			{"role": "user", "content": userMessage},
 		},
 	})
 	if err != nil {
@@ -123,6 +141,31 @@ func (model *ollamaIncidentModel) explain(ctx context.Context, attempts []store.
 		return nil, false
 	}
 	return renderOllamaFindings(response.Message.Content, attempts)
+}
+
+func marshalOllamaIncidentNotes(attempts []store.IncidentAttempt) ([]byte, bool) {
+	type note struct {
+		Observation string `json:"observation"`
+		Samples     []int  `json:"samples"`
+	}
+	sampleByAttempt := make(map[string]int, len(attempts))
+	for index, attempt := range attempts {
+		if attempt.Destination != "fulfillment" && attempt.Destination != "notification" {
+			return nil, false
+		}
+		sampleByAttempt[attempt.AttemptID] = index + 1
+	}
+	findings := summarizeIncidentAttempts(attempts)
+	notes := make([]note, 0, len(findings))
+	for _, finding := range findings {
+		entry := note{Observation: finding.Text}
+		for _, attempt := range finding.Evidence[:min(len(finding.Evidence), 6)] {
+			entry.Samples = append(entry.Samples, sampleByAttempt[attempt.AttemptID])
+		}
+		notes = append(notes, entry)
+	}
+	body, err := json.Marshal(notes)
+	return body, err == nil
 }
 
 // Validate the references and reject a few known overclaims. The model's

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -359,5 +360,31 @@ func TestIncidentNarrativeCitesEvidenceForRecovery(t *testing.T) {
 	findings = summarizeIncidentAttempts([]store.IncidentAttempt{failure, acknowledgment})
 	if strings.Contains(findings[1].Text, "affected deliveries") {
 		t.Fatalf("one event's response cannot establish recovery of another: %+v", findings[1])
+	}
+}
+
+func TestOllamaIncidentNotesKeepRecoveryCitationsSeparate(t *testing.T) {
+	evidence := incidentEvalCases()[1].evidence.Attempts
+	failure, notification := evidence[0], evidence[1]
+	later := failure
+	later.AttemptID = "later-fulfillment-attempt"
+	later.AttemptNo++
+	later.Cause = "acknowledged"
+	later.FinishedAt = failure.FinishedAt.Add(time.Second)
+	raw, ok := marshalOllamaIncidentNotes([]store.IncidentAttempt{later, failure, notification})
+	if !ok {
+		t.Fatal("could not encode observations")
+	}
+	var notes []struct {
+		Observation string `json:"observation"`
+		Samples     []int  `json:"samples"`
+	}
+	if err := json.Unmarshal(raw, &notes); err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 3 || !slices.Equal(notes[0].Samples, []int{2}) ||
+		!slices.Equal(notes[1].Samples, []int{3}) || !slices.Equal(notes[2].Samples, []int{2, 1}) ||
+		!strings.Contains(notes[2].Observation, "one of the affected deliveries") {
+		t.Fatalf("unexpected references in Ollama notes: %+v", notes)
 	}
 }
