@@ -63,15 +63,15 @@ export function IncidentExplanation({ onAttempt }: {
 
   return (
     <div className="incident-explanation">
-      <button className="secondary-button" type="button" disabled={pending} onClick={() => void explain()}>
-        Explain incident
+      <button className="incident-explain-button" type="button" disabled={pending} aria-busy={pending} onClick={() => void explain()}>
+        <span className="incident-explain-spark" aria-hidden="true">✦</span>
+        {pending ? "Writing explanation…" : "Explain incident"}
       </button>
-      {pending && <p role="status">Analyzing recent attempts…</p>}
+      <span className="incident-explain-status" role="status">{pending ? "Writing explanation…" : ""}</span>
       {error && <p role="alert">Could not read incident evidence. Try again.</p>}
       {result && (
         <section aria-labelledby="incident-explanation-title" className="incident-result">
-          <h4 id="incident-explanation-title">{result.source === "rules" ? "Rules-based summary" : "AI explanation"}</h4>
-          {result.source === "ollama" && <p className="supporting-copy">Generated locally with Ollama.</p>}
+          <h4 id="incident-explanation-title">What happened</h4>
           {result.findings.length === 0 ? (
             <p>No completed attempts in the last five minutes.</p>
           ) : (
@@ -88,7 +88,7 @@ export function IncidentExplanation({ onAttempt }: {
                 ))}
               </p>
               <details className="incident-evidence">
-                <summary>View all {citations.size} {citations.size === 1 ? "source attempt" : "source attempts"}</summary>
+                <summary>View delivery attempts ({citations.size})</summary>
                 <ol aria-label="Attempt evidence">
                   {Array.from(citations.values(), ({ attempt, number }) => (
                     <li key={attempt.attempt_id}>{citationLink(attempt, number, false)}</li>
@@ -98,8 +98,9 @@ export function IncidentExplanation({ onAttempt }: {
               {result.source !== "ollama" && Array.from(citations.values()).some(({ attempt }) => attempt.cause.startsWith("unconfirmed")) &&
                 <p className="supporting-copy">{result.uncertainty}</p>}
               <p className="incident-sample">
-                Reviewed {result.sample_size} {result.sample_size === 1 ? "attempt" : "attempts"} from the five minutes ending{" "}
-                <time dateTime={result.sampled_at}>{new Date(result.sampled_at).toLocaleTimeString()}</time>.
+                {result.source === "ollama" && "Generated locally with Ollama · "}
+                {result.source === "rules" && "Rules-based summary · "}
+                Delivery activity from the last five minutes
               </p>
             </>
           )}

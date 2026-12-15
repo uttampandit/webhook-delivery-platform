@@ -1021,3 +1021,58 @@ h3 {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+
+.incident-explain-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.incident-explain-button {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.95rem;
+  border: 1px solid #4b4b86;
+  border-radius: 0.7rem;
+  background: linear-gradient(120deg, #343563, #514480);
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.incident-explain-button:hover {
+  background: linear-gradient(120deg, #414276, #655194);
+}
+
+.incident-explain-button:disabled {
+  cursor: progress;
+}
+
+.incident-explain-spark {
+  display: inline-block;
+  color: #e7ddff;
+  line-height: 1;
+  animation: incident-spark-pulse 2.2s ease-in-out 2;
+}
+
+.incident-explain-button[aria-busy="true"] .incident-explain-spark {
+  animation: incident-spark-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes incident-spark-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.74; transform: scale(1.22); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .incident-explain-spark,
+  .incident-explain-button[aria-busy="true"] .incident-explain-spark {
+    animation: none;
+  }
+}

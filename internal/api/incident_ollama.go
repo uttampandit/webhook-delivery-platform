@@ -16,7 +16,7 @@ import (
 
 const ollamaIncidentTimeout = 38 * time.Second
 
-const ollamaIncidentInstructions = `Write a brief, conversational incident report for a webhook operator. Start with what went wrong and mention another destination if it responded successfully. Use up to three findings with complete sentences that read together as one short report. Each finding has text and a separate list of source sample numbers. The dashboard adds the links, so leave sample numbers out of the wording.
+const ollamaIncidentInstructions = `Write a brief, conversational explanation for someone new to this app. Explain what a response means in everyday words before giving any technical detail. Refer to the two services as order fulfillment and notifications. Start with what went wrong and mention another destination if it responded successfully. Use up to three findings with complete sentences that read together as one short report. Each finding has text and a separate list of source sample numbers. The dashboard adds the links, so leave sample numbers out of the wording.
 
 The input lists observed outcomes in order from newest to oldest. The webhook sender sends requests; the named destinations send the responses. Use only the outcomes actually present. Include a numeric HTTP status only if the cited observation contains that exact number. Avoid mentioning missing fields or metadata. When an observation says the receiver outcome is unknown, say that clearly. An acknowledgment only confirms a response. Avoid the words delivered, processed, applied, and committed. Avoid asserting a worker died or crashed. No timing measurements are supplied.
 

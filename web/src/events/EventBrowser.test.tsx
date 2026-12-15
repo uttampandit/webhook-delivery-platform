@@ -553,10 +553,10 @@ it.each(["openai", "ollama"])("requests a %s explanation only on click and opens
   expect(fetchMock.mock.calls.some(([path]) => path === explainPath)).toBe(false);
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Explain incident" })));
   expect(fetchMock.mock.calls.filter(([path]) => path === explainPath)).toHaveLength(1);
-  expect(screen.getByRole("heading", { name: "AI explanation" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "What happened" })).toBeTruthy();
   expect(screen.getByText(/receiver outcome is unknown\./)).toBeTruthy();
-  expect(Boolean(screen.queryByText("Generated locally with Ollama."))).toBe(source === "ollama");
-  const evidenceDisclosure = screen.getByText("View all 1 source attempt");
+  expect(Boolean(screen.queryByText(/Generated locally with Ollama/))).toBe(source === "ollama");
+  const evidenceDisclosure = screen.getByText("View delivery attempts (1)");
   expect(evidenceDisclosure.closest("details")?.open).toBe(false);
   const citation = screen.getByText("[1]", { exact: true, selector: "a" });
   const href = `/?event=${detail.id}&attempt=${attemptId}`;
