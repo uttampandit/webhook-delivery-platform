@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/uttampandit/webhook-delivery-platform/internal/store"
@@ -101,33 +100,27 @@ func renderOllamaFindings(text string, attempts []store.IncidentAttempt) ([]inci
 	if json.Unmarshal([]byte(text), &output) != nil || len(output.Findings) == 0 || len(output.Findings) > 3 {
 		return nil, false
 	}
-	findings := make([]incidentFinding, 0, len(output.Findings))
-	seenText := make(map[string]bool)
+	evidence := make([]store.IncidentAttempt, 0, len(attempts))
+	seen := make(map[string]bool)
 	citedFailure := false
 	for _, group := range output.Findings {
 		selected, ok := selectIncidentAttempts(group.Samples, attempts)
 		if !ok {
 			return nil, false
 		}
-		var notes []string
-		for _, facts := range summarizeIncidentAttempts(selected, "cited") {
-			notes = append(notes, facts.Text)
-		}
-		finding := incidentFinding{Text: strings.Join(notes, " ")}
-		if seenText[finding.Text] {
-			return nil, false
-		}
-		seenText[finding.Text] = true
 		for _, attempt := range selected {
+			if seen[attempt.AttemptID] {
+				continue
+			}
+			seen[attempt.AttemptID] = true
 			citedFailure = citedFailure || attempt.Cause != "acknowledged"
-			finding.Evidence = append(finding.Evidence, linkToAttempt(attempt))
+			evidence = append(evidence, attempt)
 		}
-		findings = append(findings, finding)
 	}
 	for _, attempt := range attempts {
 		if attempt.Cause != "acknowledged" && !citedFailure {
 			return nil, false
 		}
 	}
-	return findings, true
+	return summarizeIncidentAttempts(evidence, "cited"), true
 }

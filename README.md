@@ -66,7 +66,7 @@ If `.env` already exists, keep it and skip `make init-env`; the helper refuses t
 
 ### Explain a delivery incident
 
-In **Delivery activity**, click **Explain incident** after running an outage or failure scenario. The result links to the sampled attempts in event history. The report covers up to five failures and five acknowledgments per destination from the previous five minutes.
+In **Delivery activity**, click **Explain incident** after running an outage or failure scenario. Expand **View cited attempts** under a finding to open the corresponding attempts in event history. The report covers up to five failures and five acknowledgments per destination from the previous five minutes.
 
 Set the provider in the private `.env` file, then apply it to a running stack with `docker compose up -d --build api`.
 
@@ -76,7 +76,7 @@ Set the provider in the private `.env` file, then apply it to a running stack wi
 | `INCIDENT_AI_PROVIDER=openai` | Provide `OPENAI_API_KEY` for GPT-6.1 Terra. Only the API container receives the key. |
 | `INCIDENT_AI_PROVIDER=rules` | Use the rules-based summary. This is the fallback if the chosen model is unavailable. |
 
-For existing installations, an unset provider with an OpenAI key still selects OpenAI. With neither configured, the dashboard uses rules. Both models receive destination labels, classified outcomes, timestamps, and temporary sample numbers. Event IDs, payloads, URLs, and credentials stay in the app. Ollama groups evidence into findings and the app describes the recorded outcomes. The OpenAI provider also requests `store: false`.
+For existing installations, an unset provider with an OpenAI key still selects OpenAI. With neither configured, the dashboard uses rules. Both models receive destination labels, classified outcomes, timestamps, and temporary sample numbers. Event IDs, payloads, URLs, and credentials stay in the app. Ollama selects relevant attempts and the app groups and describes their recorded outcomes. The OpenAI provider also requests `store: false`.
 
 For the local option, run these commands in two terminals:
 

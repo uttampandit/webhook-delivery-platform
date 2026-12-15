@@ -295,3 +295,22 @@ func TestIncidentOllamaLiveEvaluation(t *testing.T) {
 	}
 	evaluateIncidentModel(t, newOllamaIncidentModel(origin, model))
 }
+
+func TestOllamaCombinesRepeatedOutcomesWithoutDuplicatingCitations(t *testing.T) {
+	evidence := incidentEvalCases()[1].evidence.Attempts
+	secondAcknowledgment := evidence[1]
+	secondAcknowledgment.AttemptID = "notification-second-acknowledgment"
+	evidence = append(evidence, secondAcknowledgment)
+	findings, ok := renderOllamaFindings(`{"findings":[{"samples":[2]},{"samples":[1,2]},{"samples":[3]}]}`, evidence)
+	if !ok || len(findings) != 2 {
+		t.Fatalf("expected one failure and one acknowledgment finding: %+v, accepted=%v", findings, ok)
+	}
+	if findings[0].Text != "Fulfillment returned HTTP 503 (service unavailability) on 1 cited attempt." ||
+		findings[1].Text != "Notification acknowledged 2 cited attempts." {
+		t.Fatalf("unexpected summary: %+v", findings)
+	}
+	links := findings[1].Evidence
+	if len(links) != 2 || links[0].AttemptID != evidence[1].AttemptID || links[1].AttemptID != evidence[2].AttemptID {
+		t.Fatalf("expected two unique acknowledgment links: %+v", links)
+	}
+}

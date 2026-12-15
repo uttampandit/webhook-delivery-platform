@@ -549,6 +549,10 @@ it.each(["openai", "ollama"])("requests a %s explanation only on click and opens
   expect(screen.getByRole("heading", { name: "AI explanation" })).toBeTruthy();
   expect(screen.getByText("The receiver outcome is unknown.")).toBeTruthy();
   expect(Boolean(screen.queryByText("Generated locally with Ollama."))).toBe(source === "ollama");
+  const evidenceDisclosure = screen.getByText("View 1 cited attempt");
+  expect(evidenceDisclosure.closest("details")?.open).toBe(false);
+  fireEvent.click(evidenceDisclosure);
+  expect(evidenceDisclosure.closest("details")?.open).toBe(true);
   const citation = screen.getByRole("button", { name: /fulfillment.*attempt 1.*event/ });
   await act(async () => fireEvent.click(citation));
   await waitFor(() => expect(document.activeElement?.id).toBe("attempt-attempt-1"));

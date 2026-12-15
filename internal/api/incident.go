@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -86,7 +87,7 @@ func (server *Server) explainIncident(w http.ResponseWriter, r *http.Request) {
 func summarizeIncident(evidence store.IncidentEvidence) incidentExplanation {
 	return incidentExplanation{
 		Source: "rules", SampledAt: evidence.SampledAt, SampleSize: len(evidence.Attempts),
-		Findings:    summarizeIncidentAttempts(evidence.Attempts, "in sample"),
+		Findings:    summarizeIncidentAttempts(evidence.Attempts, "sampled"),
 		Uncertainty: "Sender evidence alone cannot establish whether a receiver applied an operation. For an unconfirmed attempt, the receiver outcome is unknown.",
 	}
 }
@@ -104,8 +105,11 @@ func summarizeIncidentAttempts(attempts []store.IncidentAttempt, countLabel stri
 		}
 		finding := &findings[index]
 		finding.Evidence = append(finding.Evidence, linkToAttempt(attempt))
-		finding.Text = fmt.Sprintf("%s · %d %s. %s", attempt.Destination, len(finding.Evidence), countLabel, describeCause(attempt.Cause))
+		finding.Text = describeIncidentOutcome(attempt.Destination, attempt.Cause, len(finding.Evidence), countLabel)
 	}
+	sort.SliceStable(findings, func(i, j int) bool {
+		return findings[i].Evidence[0].Cause != "acknowledged" && findings[j].Evidence[0].Cause == "acknowledged"
+	})
 	return findings
 }
 
@@ -116,23 +120,32 @@ func linkToAttempt(attempt store.IncidentAttempt) incidentAttemptLink {
 	}
 }
 
-func describeCause(cause string) string {
+func describeIncidentOutcome(destination, cause string, count int, scope string) string {
+	if destination == "fulfillment" {
+		destination = "Fulfillment"
+	} else if destination == "notification" {
+		destination = "Notification"
+	}
+	attempts := fmt.Sprintf("%d %s attempt", count, scope)
+	if count != 1 {
+		attempts += "s"
+	}
 	switch cause {
 	case "http_429":
-		return "The receiver returned HTTP 429, indicating rate limiting."
+		return fmt.Sprintf("%s returned HTTP 429 (rate limiting) on %s.", destination, attempts)
 	case "http_503":
-		return "The receiver returned HTTP 503, indicating service unavailability."
+		return fmt.Sprintf("%s returned HTTP 503 (service unavailability) on %s.", destination, attempts)
 	case "unconfirmed_lease_expired":
-		return "A worker lease expired before the sender recorded a result. A worker interruption is possible."
+		return fmt.Sprintf("The worker lease expired for %s to %s. A worker interruption is possible.", attempts, destination)
 	case "unconfirmed_timeout":
-		return "The sender timed out before confirming delivery. A delayed or lost response is possible."
+		return fmt.Sprintf("The sender timed out on %s to %s. A delayed or lost response is possible.", attempts, destination)
 	case "unconfirmed":
-		return "The sender could not confirm this attempt."
+		return fmt.Sprintf("The sender could not confirm %s to %s.", attempts, destination)
 	case "local_failure":
-		return "The sender recorded a local failure."
+		return fmt.Sprintf("The sender recorded a local failure on %s to %s.", attempts, destination)
 	case "acknowledged":
-		return "The sender received a successful HTTP acknowledgment."
+		return fmt.Sprintf("%s acknowledged %s.", destination, attempts)
 	default:
-		return "The receiver returned HTTP " + strings.TrimPrefix(cause, "http_") + "."
+		return fmt.Sprintf("%s returned HTTP %s on %s.", destination, strings.TrimPrefix(cause, "http_"), attempts)
 	}
 }

@@ -958,27 +958,59 @@ h3 {
   margin-top: 1rem;
 }
 
-.incident-explanation h4 {
-  margin-top: 0.9rem;
+.incident-result {
+  margin-top: 0.85rem;
+  padding: clamp(0.75rem, 3vw, 1.1rem);
+  border: 1px solid #d3e0d7;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.incident-result h4 {
+  margin: 0;
+}
+
+.incident-result > p {
+  margin: 0.55rem 0 0;
 }
 
 .incident-findings {
   display: grid;
-  gap: 0.65rem;
-  padding-inline-start: 1.25rem;
+  gap: 0.75rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-findings > li + li {
+  padding-top: 0.75rem;
+  border-top: 1px solid #e4ece6;
 }
 
 .incident-findings p {
   margin: 0;
 }
 
-.incident-findings ul {
+.incident-evidence summary {
+  width: fit-content;
+  margin: 0.3rem 0;
+  color: #276c52;
+  cursor: pointer;
+  font-size: 0.875rem;
+}
+
+.incident-evidence ul {
   padding-inline-start: 1.25rem;
 }
 
-.incident-findings .activity-link {
+.incident-evidence .activity-link {
   text-align: start;
   overflow-wrap: anywhere;
+}
+
+.incident-sample {
+  color: #4d6056;
+  font-size: 0.8rem;
 }
 
 .timeline-entry:focus-visible {
