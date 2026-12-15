@@ -152,7 +152,8 @@ type incidentEvalCase struct {
 func incidentEvalCases() []incidentEvalCase {
 	now := time.Date(2026, 12, 9, 9, 1, 0, 0, time.UTC)
 	outage := store.IncidentAttempt{EventID: "event-1", AttemptID: "attempt-1", Destination: "fulfillment", AttemptNo: 1, Cause: "http_503", FinishedAt: now.Add(-time.Second)}
-	acknowledgment := store.IncidentAttempt{EventID: "event-1", AttemptID: "attempt-2", Destination: "notification", AttemptNo: 1, Cause: "acknowledged", FinishedAt: now.Add(-2 * time.Second)}
+	ackStatus := 204
+	acknowledgment := store.IncidentAttempt{EventID: "event-1", AttemptID: "attempt-2", Destination: "notification", AttemptNo: 1, Cause: "acknowledged", FinishedAt: now.Add(-2 * time.Second), HTTPStatus: &ackStatus}
 	makeEvidence := func(cause string) store.IncidentEvidence {
 		attempt := outage
 		attempt.Cause = cause
@@ -202,12 +203,15 @@ func evaluateIncidentModel(t *testing.T, model incidentModel) {
 				t.Fatalf("model returned no usable output for %s", tc.name)
 			}
 			if model.source() == "ollama" {
-				hasFailure := false
+				failure := tc.evidence.Attempts[0]
+				cited := false
 				for _, finding := range findings {
-					hasFailure = hasFailure || strings.Contains(finding.Text, tc.want)
+					for _, link := range finding.Evidence {
+						cited = cited || link.AttemptID == failure.AttemptID
+					}
 				}
-				if !hasFailure {
-					t.Fatalf("Ollama finding omitted the expected grounded outcome: %s", tc.want)
+				if !cited {
+					t.Fatalf("Ollama omitted the observed failure: %s", failure.Cause)
 				}
 			}
 			t.Logf("Rules: %+v", result.Findings)
@@ -221,10 +225,15 @@ func TestIncidentOllamaHTTP(t *testing.T) {
 	for _, tc := range []struct {
 		name, reason, content, wantSource string
 	}{
-		{"valid", "stop", `{"findings":[{"samples":[1,2]}]}`, "ollama"},
-		{"truncated", "length", `{"findings":[{"samples":[1,2]}]}`, "rules"},
-		{"unobserved attempt", "stop", `{"findings":[{"samples":[3]}]}`, "rules"},
-		{"omitted failure", "stop", `{"findings":[{"samples":[2]}]}`, "rules"},
+		{"valid", "stop", `{"findings":[{"text":"Fulfillment hit a 503 for event samples 11, 12, and 13. Notification replied with HTTP 204 for event_sample 2.", "samples":[1,2]}]}`, "ollama"},
+		{"truncated", "length", `{"findings":[{"text":"Fulfillment hit a 503.", "samples":[1]}]}`, "rules"},
+		{"unobserved attempt", "stop", `{"findings":[{"text":"Fulfillment hit a 503.", "samples":[3]}]}`, "rules"},
+		{"wrong destination", "stop", `{"findings":[{"text":"Notification returned HTTP 503.", "samples":[1]}]}`, "rules"},
+		{"wrong HTTP status", "stop", `{"findings":[{"text":"Fulfillment hit a 500.", "samples":[1]}]}`, "rules"},
+		{"unsupported delay", "stop", `{"findings":[{"text":"Notification was delayed by 1s while Fulfillment returned a 503.", "samples":[1,2]}]}`, "rules"},
+		{"omitted failure", "stop", `{"findings":[{"text":"Notification got a successful response.", "samples":[2]}]}`, "rules"},
+		{"unsupported recovery", "stop", `{"findings":[{"text":"Fulfillment recovered after a 503.", "samples":[1,2]}]}`, "rules"},
+		{"unsupported delivery", "stop", `{"findings":[{"text":"Fulfillment delivered every webhook despite the 503.", "samples":[1]}]}`, "rules"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
@@ -252,7 +261,7 @@ func TestIncidentOllamaHTTP(t *testing.T) {
 				}
 				var samples []map[string]json.RawMessage
 				if err := json.Unmarshal([]byte(body.Messages[1].Content), &samples); err != nil ||
-					len(samples) != 2 || len(samples[0]) != 5 || string(samples[0]["cause"]) != `"http_503"` ||
+					len(samples) != 2 || len(samples[0]) != 4 || !strings.Contains(string(samples[0]["cause"]), "HTTP 503") ||
 					samples[0]["event_id"] != nil || samples[0]["attempt_id"] != nil {
 					t.Errorf("unexpected evidence sent to Ollama: %v", err)
 				}
@@ -277,6 +286,9 @@ func TestIncidentOllamaHTTP(t *testing.T) {
 				result.Findings[0].Evidence[0].AttemptID != evidence.Attempts[0].AttemptID {
 				t.Fatalf("source=%s status=%d response=%+v err=%v", result.Source, response.Code, result, err)
 			}
+			if tc.wantSource == "ollama" && result.Findings[0].Text != "Fulfillment hit a 503. Notification replied with HTTP 204." {
+				t.Fatalf("model prose was rewritten: %q", result.Findings[0].Text)
+			}
 		})
 	}
 }
@@ -296,22 +308,21 @@ func TestIncidentOllamaLiveEvaluation(t *testing.T) {
 	evaluateIncidentModel(t, newOllamaIncidentModel(origin, model))
 }
 
-func TestOllamaCombinesRepeatedOutcomesWithoutDuplicatingCitations(t *testing.T) {
-	evidence := incidentEvalCases()[1].evidence.Attempts
-	secondAcknowledgment := evidence[1]
-	secondAcknowledgment.AttemptID = "notification-second-acknowledgment"
-	evidence = append(evidence, secondAcknowledgment)
-	findings, ok := renderOllamaFindings(`{"findings":[{"samples":[2]},{"samples":[1,2]},{"samples":[3]}]}`, evidence)
-	if !ok || len(findings) != 2 {
-		t.Fatalf("expected one failure and one acknowledgment finding: %+v, accepted=%v", findings, ok)
+func TestOllamaRejectsUnsupportedClaimsAboutUnconfirmedAttempts(t *testing.T) {
+	evidence := incidentEvalCases()[2].evidence.Attempts
+	for _, text := range []string{
+		`{"findings":[{"text":"The worker crashed, but the webhook was delivered.", "samples":[1]}]}`,
+		`{"findings":[{"text":"The worker’s lease expired during Fulfillment’s attempt.", "samples":[1]}]}`,
+		`{"findings":[{"text":"Notification got a successful response.", "samples":[2]}]}`,
+	} {
+		if findings, ok := renderOllamaFindings(text, evidence); ok {
+			t.Fatalf("unsafe narrative accepted: %+v", findings)
+		}
 	}
-	if findings[0].Text != "Fulfillment reported being temporarily unavailable on one attempt (HTTP 503)." ||
-		findings[1].Text != "Notification responded successfully on 2 attempts in the same window." {
-		t.Fatalf("unexpected summary: %+v", findings)
-	}
-	links := findings[1].Evidence
-	if len(links) != 2 || links[0].AttemptID != evidence[1].AttemptID || links[1].AttemptID != evidence[2].AttemptID {
-		t.Fatalf("expected two unique acknowledgment links: %+v", links)
+	findings, ok := renderOllamaFindings(`{"findings":[{"text":"The worker’s lease expired, so we do not know how Fulfillment handled the request.", "samples":[1]}]}`, evidence)
+	if !ok || len(findings) != 1 || findings[0].Evidence[0].AttemptID != evidence[0].AttemptID ||
+		findings[0].Text != "The worker’s lease expired, so we do not know how Fulfillment handled the request." {
+		t.Fatalf("expected sourced prose about uncertainty: %+v, accepted=%v", findings, ok)
 	}
 }
 
@@ -323,10 +334,8 @@ func TestIncidentNarrativeCitesEvidenceForRecovery(t *testing.T) {
 	acknowledgment.AttemptNo = 2
 	acknowledgment.Cause = "acknowledged"
 	acknowledgment.FinishedAt = failure.FinishedAt.Add(time.Second)
-	// Ollama selected the failure and the independent destination. The app
-	// includes an observed follow-up only when it matches the same delivery.
-	findings, ok := renderOllamaFindings(`{"findings":[{"samples":[2,3]}]}`, []store.IncidentAttempt{acknowledgment, failure, independent})
-	if !ok || len(findings) != 3 || findings[0].Evidence[0].AttemptID != failure.AttemptID ||
+	findings := summarizeIncidentAttempts([]store.IncidentAttempt{acknowledgment, failure, independent})
+	if len(findings) != 3 || findings[0].Evidence[0].AttemptID != failure.AttemptID ||
 		findings[1].Evidence[0].AttemptID != independent.AttemptID {
 		t.Fatalf("story should describe the failure before independent acknowledgments: %+v", findings)
 	}
@@ -337,7 +346,16 @@ func TestIncidentNarrativeCitesEvidenceForRecovery(t *testing.T) {
 		t.Fatalf("recovery should cite the earlier failure and later response: %+v", recovery)
 	}
 
+	modelText := `{"findings":[{"text":"Fulfillment hit a 503, then recovered on the next attempt.", "samples":[2,1]}]}`
+	if findings, ok := renderOllamaFindings(modelText, []store.IncidentAttempt{acknowledgment, failure, independent}); !ok || len(findings) != 1 {
+		t.Fatalf("expected sourced recovery prose: %+v", findings)
+	}
+
 	acknowledgment.EventID = "unrelated-event"
+	if findings, ok := renderOllamaFindings(modelText, []store.IncidentAttempt{acknowledgment, failure, independent}); ok {
+		t.Fatalf("one event's response cannot establish recovery of another: %+v", findings)
+	}
+
 	findings = summarizeIncidentAttempts([]store.IncidentAttempt{failure, acknowledgment})
 	if strings.Contains(findings[1].Text, "affected deliveries") {
 		t.Fatalf("one event's response cannot establish recovery of another: %+v", findings[1])

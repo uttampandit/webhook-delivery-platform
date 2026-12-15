@@ -33,7 +33,7 @@ export class ApiClient {
   }
 
   async explainIncident(signal?: AbortSignal): Promise<IncidentExplanationDto> {
-    return this.requestJson("/v1/destinations/activity/explanation", isIncidentExplanation, signal, { method: "POST" }, false, 30_000);
+    return this.requestJson("/v1/destinations/activity/explanation", isIncidentExplanation, signal, { method: "POST" }, false, 45_000);
   }
 
   async getEvents(

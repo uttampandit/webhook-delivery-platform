@@ -4,22 +4,56 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/uttampandit/webhook-delivery-platform/internal/store"
 )
 
-const ollamaIncidentInstructions = `Group the supplied webhook attempts into one to three incident findings.
-Return only sample numbers from the input. Prioritize failures. Group a failure with acknowledgment evidence if both concern the same event or destination.
-Samples with the same event_sample refer to the same event. Keep the groups distinct. Include one to six unique samples per group.`
+const ollamaIncidentTimeout = 38 * time.Second
 
-var ollamaIncidentSchema = json.RawMessage(`{
-	"type": "object", "additionalProperties": false, "required": ["findings"],
-	"properties": {"findings": {"type": "array", "minItems": 1, "maxItems": 3, "items": {
-		"type": "object", "additionalProperties": false, "required": ["samples"],
-		"properties": {"samples": {"type": "array", "minItems": 1, "maxItems": 6, "items": {"type": "integer"}}}
-	}}}
-}`)
+const ollamaIncidentInstructions = `Write a brief, conversational incident report for a webhook operator. Start with what went wrong and mention another destination if it responded successfully. Use up to three findings with complete sentences that read together as one short report. Each finding has text and a separate list of source sample numbers. The dashboard adds the links, so leave sample numbers out of the wording.
+
+The input lists observed outcomes in order from newest to oldest. The webhook sender sends requests; the named destinations send the responses. Use only the outcomes actually present. Include a numeric HTTP status only if the cited observation contains that exact number. Avoid mentioning missing fields or metadata. When an observation says the receiver outcome is unknown, say that clearly. An acknowledgment only confirms a response. Avoid the words delivered, processed, applied, and committed. Avoid asserting a worker died or crashed. No timing measurements are supplied.
+
+Only describe recovery if a later acknowledgment and an earlier failure have the same event_sample and destination. Cite both observations for a recovery claim.`
+
+var ollamaUnsupportedClaims = regexp.MustCompile(`(?i)\b(delivered|processed|committed|applied|worker (died|crashed|was killed))\b`)
+var ollamaRecoveryClaim = regexp.MustCompile(`(?i)\b(recovered|recovery|later (acknowledged|responded)|subsequently (acknowledged|responded)|responded (on|after) (a|the) retry)\b`)
+var ollamaHTTPStatus = regexp.MustCompile(`(?i)\b(?:HTTP[ -]?)?([2-5][0-9]{2})s?\b`)
+
+var ollamaSampleMarker = regexp.MustCompile(`(?i) +\(samples? #?[0-9]+(?:[, ]+[0-9]+)*\)`)
+var ollamaInlineSampleMarker = regexp.MustCompile(`(?i) +(?:for|on|in|with) +(?:event[ _]+)?samples? +#?[0-9]+(?: *(?:, *(?:and +)?|and +)#?[0-9]+)*`)
+var ollamaMeasuredDelay = regexp.MustCompile(`(?i)\b(delayed by|took) [0-9]|\b[0-9]+(?:\.[0-9]+)?\s*(milliseconds?|seconds?|minutes?|hours?)\b`)
+var ollamaUncertainty = regexp.MustCompile(`(?i)\b(unclear|unknown|uncertain|unconfirmed|not known|do not know|cannot (tell|confirm|know)|could not (tell|confirm|know)|can.t (tell|confirm|know)|couldn.t (tell|confirm|know)|don.t know|no way to (tell|confirm|know))\b`)
+
+func describeOllamaObservation(attempt store.IncidentAttempt) string {
+	switch attempt.Cause {
+	case "http_429":
+		return "HTTP 429 response, suggesting rate limiting"
+	case "http_503":
+		return "HTTP 503 response, service temporarily unavailable"
+	case "acknowledged":
+		if attempt.HTTPStatus != nil {
+			return "the destination returned a successful HTTP " + strconv.Itoa(*attempt.HTTPStatus) + " response to the webhook sender"
+		}
+		return "the destination returned a successful response to the webhook sender"
+	case "unconfirmed_lease_expired":
+		return "the worker lease expired before a final result was recorded; receiver outcome unknown"
+	case "unconfirmed_timeout":
+		return "the webhook sender timed out waiting for this destination to respond; receiver outcome unknown"
+	case "unconfirmed":
+		return "the sender could not confirm the result; receiver outcome unknown"
+	case "local_failure":
+		return "a local error occurred at the sender"
+	default:
+		return "HTTP " + strings.TrimPrefix(attempt.Cause, "http_") + " error response"
+	}
+}
 
 type ollamaIncidentModel struct {
 	endpoint string
@@ -36,7 +70,7 @@ func newOllamaIncidentModel(origin, model string) *ollamaIncidentModel {
 		model:    model,
 		client: &http.Client{
 			Transport: transport,
-			Timeout:   24 * time.Second,
+			Timeout:   ollamaIncidentTimeout,
 			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 				return http.ErrUseLastResponse
 			},
@@ -55,12 +89,14 @@ func (model *ollamaIncidentModel) explain(ctx context.Context, attempts []store.
 		return nil, false
 	}
 
-	evidence, ok := marshalIncidentObservations(attempts)
+	attempts = slices.Clone(attempts)
+	sort.SliceStable(attempts, func(i, j int) bool { return attempts[i].FinishedAt.After(attempts[j].FinishedAt) })
+	evidence, ok := marshalIncidentObservations(attempts, true)
 	if !ok {
 		return nil, false
 	}
 	body, err := json.Marshal(map[string]any{
-		"model": model.model, "stream": false, "think": false, "format": ollamaIncidentSchema,
+		"model": model.model, "stream": false, "think": false, "format": incidentOutputSchema,
 		"options": map[string]any{"temperature": 0, "num_predict": 220},
 		"messages": []map[string]string{
 			{"role": "system", "content": ollamaIncidentInstructions},
@@ -89,47 +125,69 @@ func (model *ollamaIncidentModel) explain(ctx context.Context, attempts []store.
 	return renderOllamaFindings(response.Message.Content, attempts)
 }
 
-// Ollama chooses which evidence belongs together. The application describes the
-// recorded outcomes so an unconfirmed attempt cannot become a confirmed claim.
+// Validate the references and reject a few known overclaims. The model's
+// original wording is preserved when its response passes these checks.
 func renderOllamaFindings(text string, attempts []store.IncidentAttempt) ([]incidentFinding, bool) {
-	var output struct {
-		Findings []struct {
-			Samples []int `json:"samples"`
-		} `json:"findings"`
-	}
-	if json.Unmarshal([]byte(text), &output) != nil || len(output.Findings) == 0 || len(output.Findings) > 3 {
+	findings, ok := validateIncidentFindings(text, attempts)
+	if !ok {
 		return nil, false
 	}
-	evidence := make([]store.IncidentAttempt, 0, len(attempts))
-	seen := make(map[string]bool)
-	failures := make(map[[2]string]store.IncidentAttempt)
-	for _, group := range output.Findings {
-		selected, ok := selectIncidentAttempts(group.Samples, attempts)
-		if !ok {
+	citedFailure, citedUnconfirmed := false, false
+	for index := range findings {
+		finding := &findings[index]
+		finding.Text = strings.TrimSpace(ollamaInlineSampleMarker.ReplaceAllString(ollamaSampleMarker.ReplaceAllString(finding.Text, ""), ""))
+		if finding.Text == "" || ollamaUnsupportedClaims.MatchString(finding.Text) || ollamaMeasuredDelay.MatchString(finding.Text) ||
+			(ollamaRecoveryClaim.MatchString(finding.Text) && !supportsIncidentRecovery(finding.Evidence)) {
 			return nil, false
 		}
-		for _, attempt := range selected {
-			if seen[attempt.AttemptID] {
-				continue
+		for _, destination := range []string{"fulfillment", "notification"} {
+			if strings.Contains(strings.ToLower(finding.Text), destination) &&
+				!slices.ContainsFunc(finding.Evidence, func(attempt incidentAttemptLink) bool {
+					return attempt.Destination == destination
+				}) {
+				return nil, false
 			}
-			seen[attempt.AttemptID] = true
-			if attempt.Cause != "acknowledged" {
-				delivery := [2]string{attempt.Destination, attempt.EventID}
-				if previous := failures[delivery]; previous.AttemptNo < attempt.AttemptNo {
-					failures[delivery] = attempt
+		}
+		for _, status := range ollamaHTTPStatus.FindAllStringSubmatch(finding.Text, -1) {
+			observed := false
+			for _, attempt := range finding.Evidence {
+				observed = observed || attempt.Cause == "http_"+status[1] ||
+					(attempt.HTTPStatus != nil && strconv.Itoa(*attempt.HTTPStatus) == status[1])
+			}
+			if !observed {
+				return nil, false
+			}
+		}
+		for _, attempt := range finding.Evidence {
+			citedFailure = citedFailure || attempt.Cause != "acknowledged"
+			if strings.HasPrefix(attempt.Cause, "unconfirmed") {
+				if !ollamaUncertainty.MatchString(finding.Text) {
+					return nil, false
 				}
+				citedUnconfirmed = true
 			}
-			evidence = append(evidence, attempt)
 		}
 	}
 	for _, attempt := range attempts {
-		if attempt.Cause != "acknowledged" && len(failures) == 0 {
+		if (attempt.Cause != "acknowledged" && !citedFailure) ||
+			(strings.HasPrefix(attempt.Cause, "unconfirmed") && !citedUnconfirmed) {
 			return nil, false
 		}
-		if failure, ok := failures[[2]string{attempt.Destination, attempt.EventID}]; ok &&
-			!seen[attempt.AttemptID] && isLaterAcknowledgment(failure, attempt) {
-			evidence = append(evidence, attempt)
+	}
+	return findings, true
+}
+
+func supportsIncidentRecovery(evidence []incidentAttemptLink) bool {
+	for _, failure := range evidence {
+		if failure.Cause == "acknowledged" {
+			continue
+		}
+		for _, acknowledgment := range evidence {
+			if acknowledgment.Destination == failure.Destination && acknowledgment.EventID == failure.EventID &&
+				isLaterAcknowledgment(store.IncidentAttempt(failure), store.IncidentAttempt(acknowledgment)) {
+				return true
+			}
 		}
 	}
-	return summarizeIncidentAttempts(evidence), true
+	return false
 }

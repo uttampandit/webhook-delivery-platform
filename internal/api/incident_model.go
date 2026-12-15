@@ -31,7 +31,7 @@ var incidentOutputSchema = json.RawMessage(`{
 	}}}
 }`)
 
-func marshalIncidentObservations(attempts []store.IncidentAttempt) ([]byte, bool) {
+func marshalIncidentObservations(attempts []store.IncidentAttempt, forOllama bool) ([]byte, bool) {
 	// Explicitly allowlist provider input. Sample numbers remain local aliases;
 	// event IDs, attempt IDs, payloads, URLs and raw errors stay in the app.
 	type observation struct {
@@ -39,7 +39,7 @@ func marshalIncidentObservations(attempts []store.IncidentAttempt) ([]byte, bool
 		EventSample int    `json:"event_sample"`
 		Destination string `json:"destination"`
 		Cause       string `json:"cause"`
-		FinishedAt  string `json:"finished_at"`
+		FinishedAt  string `json:"finished_at,omitempty"`
 	}
 	samples := make([]observation, 0, len(attempts))
 	events := make(map[string]int)
@@ -52,10 +52,13 @@ func marshalIncidentObservations(attempts []store.IncidentAttempt) ([]byte, bool
 			eventSample = len(events) + 1
 			events[attempt.EventID] = eventSample
 		}
-		samples = append(samples, observation{
-			Sample: index + 1, EventSample: eventSample, Destination: attempt.Destination, Cause: attempt.Cause,
-			FinishedAt: attempt.FinishedAt.UTC().Format(time.RFC3339),
-		})
+		sample := observation{Sample: index + 1, EventSample: eventSample, Destination: attempt.Destination, Cause: attempt.Cause}
+		if forOllama {
+			sample.Cause = describeOllamaObservation(attempt)
+		} else {
+			sample.FinishedAt = attempt.FinishedAt.UTC().Format(time.RFC3339)
+		}
+		samples = append(samples, sample)
 	}
 	evidence, err := json.Marshal(samples)
 	return evidence, err == nil

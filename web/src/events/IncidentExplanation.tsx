@@ -95,7 +95,8 @@ export function IncidentExplanation({ onAttempt }: {
                   ))}
                 </ol>
               </details>
-              <p className="supporting-copy">{result.uncertainty}</p>
+              {result.source !== "ollama" && Array.from(citations.values()).some(({ attempt }) => attempt.cause.startsWith("unconfirmed")) &&
+                <p className="supporting-copy">{result.uncertainty}</p>}
               <p className="incident-sample">
                 Reviewed {result.sample_size} {result.sample_size === 1 ? "attempt" : "attempts"} from the five minutes ending{" "}
                 <time dateTime={result.sampled_at}>{new Date(result.sampled_at).toLocaleTimeString()}</time>.

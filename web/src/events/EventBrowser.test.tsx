@@ -532,7 +532,12 @@ it.each(["openai", "ollama"])("requests a %s explanation only on click and opens
         expect(new Headers(init?.headers).get("Authorization")).toBe("Bearer incident-operator");
         return Response.json({
           source, sampled_at: sharedTime, sample_size: 1,
-          findings: [{ text: "The sender recorded an unconfirmed attempt.", evidence: [evidence] }],
+          findings: [{
+            text: source === "ollama"
+              ? "The sender recorded an unconfirmed attempt. The receiver outcome is unknown."
+              : "The sender recorded an unconfirmed attempt.",
+            evidence: [evidence],
+          }],
           uncertainty: "The receiver outcome is unknown.",
         });
       case `/v1/events/${detail.id}`:
@@ -549,7 +554,7 @@ it.each(["openai", "ollama"])("requests a %s explanation only on click and opens
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Explain incident" })));
   expect(fetchMock.mock.calls.filter(([path]) => path === explainPath)).toHaveLength(1);
   expect(screen.getByRole("heading", { name: "AI explanation" })).toBeTruthy();
-  expect(screen.getByText("The receiver outcome is unknown.")).toBeTruthy();
+  expect(screen.getByText(/receiver outcome is unknown\./)).toBeTruthy();
   expect(Boolean(screen.queryByText("Generated locally with Ollama."))).toBe(source === "ollama");
   const evidenceDisclosure = screen.getByText("View all 1 source attempt");
   expect(evidenceDisclosure.closest("details")?.open).toBe(false);

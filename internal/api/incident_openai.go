@@ -43,7 +43,7 @@ func (model *openAIIncidentModel) explain(ctx context.Context, attempts []store.
 		return nil, false
 	}
 
-	evidence, ok := marshalIncidentObservations(attempts)
+	evidence, ok := marshalIncidentObservations(attempts, false)
 	if !ok {
 		return nil, false
 	}

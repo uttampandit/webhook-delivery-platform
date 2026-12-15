@@ -76,7 +76,7 @@ Set the provider in the private `.env` file, then apply it to a running stack wi
 | `INCIDENT_AI_PROVIDER=openai` | Provide `OPENAI_API_KEY` for GPT-6.1 Terra. Only the API container receives the key. |
 | `INCIDENT_AI_PROVIDER=rules` | Use the rules-based summary. This is the fallback if the chosen model is unavailable. |
 
-For existing installations, an unset provider with an OpenAI key still selects OpenAI. With neither configured, the dashboard uses rules. Both models receive destination labels, classified outcomes, timestamps, and temporary sample numbers. Event IDs, payloads, URLs, and credentials stay in the app. Ollama selects relevant attempts and the app groups and describes their recorded outcomes. The OpenAI provider also requests `store: false`.
+For existing installations, an unset provider with an OpenAI key still selects OpenAI. With neither configured, the dashboard uses rules. Both providers receive destination labels, classified outcomes, and temporary sample numbers. Ollama receives their chronological order. OpenAI also receives timestamps. Event IDs, payloads, URLs, and credentials stay in the app. Ollama writes the explanation and cites relevant attempts. The API checks the references and rejects unsupported status codes and known overclaims before showing the model’s wording. The OpenAI provider also requests `store: false`.
 
 For the local option, run these commands in two terminals:
 

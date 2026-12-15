@@ -29,6 +29,7 @@ type incidentAttemptLink struct {
 	AttemptNo   int       `json:"attempt_no"`
 	Cause       string    `json:"cause"`
 	FinishedAt  time.Time `json:"finished_at"`
+	HTTPStatus  *int      `json:"-"`
 }
 
 type incidentExplanation struct {
@@ -55,8 +56,8 @@ func (server *Server) explainIncident(w http.ResponseWriter, r *http.Request) {
 	}
 	timeout := 9 * time.Second
 	if server.incidentModel != nil && server.incidentModel.source() == "ollama" {
-		timeout = 27 * time.Second
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(29 * time.Second))
+		timeout = ollamaIncidentTimeout + 3*time.Second
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(timeout + 2*time.Second))
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
@@ -176,7 +177,7 @@ func isLaterAcknowledgment(failure, acknowledgment store.IncidentAttempt) bool {
 func linkToAttempt(attempt store.IncidentAttempt) incidentAttemptLink {
 	return incidentAttemptLink{
 		EventID: attempt.EventID, AttemptID: attempt.AttemptID, Destination: attempt.Destination,
-		AttemptNo: attempt.AttemptNo, Cause: attempt.Cause, FinishedAt: attempt.FinishedAt,
+		AttemptNo: attempt.AttemptNo, Cause: attempt.Cause, FinishedAt: attempt.FinishedAt, HTTPStatus: attempt.HTTPStatus,
 	}
 }
 
