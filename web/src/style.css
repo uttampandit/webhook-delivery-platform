@@ -1106,3 +1106,15 @@ h3 {
     animation: none;
   }
 }
+
+.incident-takeaway {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid currentColor;
+}
+
+.incident-takeaway span {
+  font-size: 0.9rem;
+}

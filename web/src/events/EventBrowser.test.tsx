@@ -513,6 +513,33 @@ describe("EventBrowser", () => {
 
 });
 
+it.each([
+  ["http_429", "sending rate", false],
+  ["unconfirmed_lease_expired", "worker logs", true],
+  ["unconfirmed_timeout", "slow response", true],
+  ["unconfirmed", "recorded the request", true],
+  ["acknowledged", "", false],
+] as const)("grounds operator checks in %s evidence even with a later success", async (cause, hint, risk) => {
+  const first = { event_id: id9, attempt_id: "first", destination: "fulfillment",
+    attempt_no: 1, cause, finished_at: sharedTime };
+  const second = { ...first, attempt_id: "second", attempt_no: 2, cause: "acknowledged",
+    finished_at: "2026-11-12T10:00:01.000Z" };
+  const explain = vi.spyOn(apiClient, "explainIncident").mockResolvedValue({
+    source: "ollama", sampled_at: second.finished_at, sample_size: 2, uncertainty: "",
+    findings: [{ text: "Recorded attempts.", evidence: [second, first] }],
+  });
+  try {
+    render(<IncidentExplanation onAttempt={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
+    await screen.findByText("What happened");
+    if (hint) expect(screen.getByText(new RegExp(hint))).toBeTruthy();
+    else expect(screen.queryByText("What to check next")).toBeNull();
+    expect(Boolean(screen.queryByText(/Before replaying/))).toBe(risk);
+  } finally {
+    explain.mockRestore();
+  }
+});
+
 it("compares the cited outcomes for the same delivery and excludes unrelated responses", async () => {
   const earlier = {
     event_id: id9, attempt_id: "earlier", destination: "fulfillment",
@@ -540,6 +567,9 @@ it("compares the cited outcomes for the same delivery and excludes unrelated res
     fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
     const title = await screen.findByRole("heading", { name: "What changed on a later attempt" });
     const comparison = within(title.parentElement!);
+    expect(screen.getByText(/backlog cleared/)).toBeTruthy();
+    expect(screen.getByText(/No manual retry is indicated/)).toBeTruthy();
+    expect(comparison.getByText("5 s later")).toBeTruthy();
     const links = comparison.getAllByRole("link");
     expect(links).toHaveLength(2);
     expect(links[0].textContent).toContain("HTTP 503 · attempt 1");
@@ -620,5 +650,34 @@ it.each(["openai", "ollama"])("requests a %s explanation only on click and opens
     await waitFor(() => expect(document.activeElement?.id).toBe(`attempt-${attemptId}`));
   } finally {
     window.history.replaceState(null, "", priorURL);
+  }
+});
+
+it("counts a delivery once and checks its latest problem even after a previous success", async () => {
+  const issue = { event_id: id9, attempt_id: "first", destination: "fulfillment",
+    attempt_no: 1, cause: "http_503", finished_at: sharedTime };
+  const reply = { ...issue, attempt_id: "reply", attempt_no: 2,
+    cause: "acknowledged", finished_at: "2026-11-12T10:00:02Z" };
+  const latest = { ...issue, attempt_id: "latest", attempt_no: 3, finished_at: "2026-11-12T10:00:03Z" };
+  const explain = vi.spyOn(apiClient, "explainIncident").mockResolvedValue({
+    source: "rules", sampled_at: latest.finished_at, sample_size: 5, uncertainty: "",
+    findings: [{ text: "Mixed responses.", evidence: [latest, issue, reply, latest,
+      { ...issue, event_id: id8, attempt_id: "other" },
+      { ...reply, event_id: id8, attempt_id: "other-reply" }] }],
+  });
+  try {
+    const onAttempt = vi.fn();
+    render(<IncidentExplanation onAttempt={onAttempt} />);
+    fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
+    const section = within((await screen.findByText("Should I retry?")).parentElement!);
+    expect(screen.getByText("Check fulfillment before retrying")).toBeTruthy();
+    expect(screen.getByText(/Of 2 affected deliveries cited, 1 received/)).toBeTruthy();
+    expect(section.getByText(/1 of 2 affected deliveries/)).toBeTruthy();
+    expect(section.getByText(/If a retry is scheduled/)).toBeTruthy();
+    const link = section.getByRole("link");
+    fireEvent.click(link);
+    expect(onAttempt).toHaveBeenCalledWith(latest, link);
+  } finally {
+    explain.mockRestore();
   }
 });

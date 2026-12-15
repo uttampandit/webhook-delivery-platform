@@ -16,18 +16,21 @@ import (
 
 const ollamaIncidentTimeout = 38 * time.Second
 
-const ollamaIncidentInstructions = `Write a brief, conversational explanation for someone new to this app. Explain what a response means in everyday words before giving any technical detail. Refer to the two services as order fulfillment and notifications. Start with what went wrong and mention another destination if it responded successfully. Use up to three findings with complete sentences that read together as one short report. Each finding has text and a separate list of source sample numbers. The dashboard adds the links, so leave sample numbers out of the wording.
+const ollamaNarrative = `Write a short incident briefing for the person on call. Use up to three findings, each with one or two plain sentences and its own samples array. Keep references out of the prose.
+Lead with the affected service and the consequence for its webhook requests. Explain the signal: a rate limit means requests are arriving faster than allowed, temporary unavailability leaves the cause open, a timeout leaves the receiver outcome unknown, and an expired lease means the worker ran out of time to report. Use only signals in the evidence. For unknown outcomes, explicitly say the result is unknown and suggest checking receiver records for duplicate work. Otherwise give one specific check tied to the problem, such as comparing sending rate with the limit or checking service availability. Never instruct a replay.
+Contrast an independent service's successful replies only if shown. Close with what changed for the same delivery on a later attempt, citing both attempts. A successful reply proves only that the service replied. If all replies were successful, simply say which services replied.
+Avoid severity ratings, guesses about customer impact, root causes, elapsed time, crashes, or claims the entire incident ended. Avoid the words processed, delivered, applied and committed. Use HTTP numbers only when cited. Skip boilerplate and repeated facts.`
 
-The input lists observed outcomes in order from newest to oldest. The webhook sender sends requests; the named destinations send the responses. Use only the outcomes actually present. Include a numeric HTTP status only if the cited observation contains that exact number. Avoid mentioning missing fields or metadata. When an observation says the receiver outcome is unknown, say that clearly. An acknowledgment only confirms a response. Avoid the words delivered, processed, applied, and committed. Avoid asserting a worker died or crashed. No timing measurements are supplied.
+const ollamaIncidentInstructions = ollamaNarrative + `
+Observations are newest first. A later reply must match both event_sample and destination of the earlier problem. Cite sample numbers, never event_sample numbers.`
 
-Only describe recovery if a later acknowledgment and an earlier failure have the same event_sample and destination. Cite both observations for a recovery claim.`
+const ollamaExtendedIncidentInstructions = ollamaNarrative + `
+Use each note's samples as references. When distinct_deliveries is present, give that scope alongside the attempt count in the opening. Repeated attempts can belong to one delivery. Counts apply only to that outcome in this sample. Never sum overlapping groups or infer totals from the number of citations. Only describe a retry success when a note explicitly pairs the outcomes.`
 
-const ollamaExtendedIncidentInstructions = `Write a plain-language incident summary for someone trying to decide what happened. Open with the main problem, naming the service and what it reported. Then give the most important facts about the other service and any later replies shown in the notes. Use up to three findings and one or two sentences per finding. Every sentence should add a different fact. Skip sampling-window boilerplate, filler like "this indicates", and technical codes when the plain-language meaning is enough. If you use a count, preserve what the note counted, such as attempts or deliveries. A successful reply confirms only that the service replied. Tie any later reply to the earlier problem for the same delivery and cite both. Preserve uncertainty and avoid claims about the whole service, the root cause, or when the incident ended. Avoid these words: processed, process, processing, committed, applied, delivered, recovered. Put references in each samples array, outside the prose.`
-
-const ollamaExtendedIncidentQuestion = "\n\nWhat should I take away from this incident? Start with the problem, then tell me what kept responding and what changed on later attempts. Write complete sentences with punctuation. Use 'replied successfully' instead of 'acknowledged'."
+const ollamaExtendedIncidentQuestion = "\n\nWhich requests were affected, what should I check, and what do the replies confirm?"
 
 var ollamaUnsupportedClaims = regexp.MustCompile(`(?i)\b(delivered|processed|committed|applied|worker (died|crashed|was killed))\b`)
-var ollamaRecoveryClaim = regexp.MustCompile(`(?i)\b(recovered|recovery|later (acknowledged|responded)|acknowledged later|subsequently (acknowledged|responded)|responded (on|after) (a|the) retry|got a response on a retry)\b`)
+var ollamaRecoveryClaim = regexp.MustCompile(`(?i)\b(recovered|recovery|later (acknowledged|responded|replied)|(?:replied|responded)(?: successfully)? (?:later|on (?:a |the )?(?:retry|later attempt))|retry succeeded|acknowledged later|subsequently (acknowledged|responded)|responded (on|after) (a|the) retry|got a response on a retry)\b`)
 var ollamaHTTPStatus = regexp.MustCompile(`(?i)\b(?:HTTP[ -]?)?([2-5][0-9]{2})s?\b`)
 
 var ollamaSampleMarker = regexp.MustCompile(`(?i) +\(samples? #?[0-9]+(?:[, ]+[0-9]+)*\)`)
@@ -104,6 +107,12 @@ func (model *ollamaIncidentModel) explain(ctx context.Context, attempts []store.
 		tokenLimit = 320
 		evidence, ok = marshalOllamaIncidentNotes(attempts)
 	} else {
+		if slices.ContainsFunc(attempts, func(a store.IncidentAttempt) bool { return a.Cause == "unconfirmed_lease_expired" }) {
+			instructions += ` For an expired lease use one finding like "The worker ran out of time to report back for fulfillment. The receiver outcome is unknown. Check receiver records before assuming the request failed." Substitute the actual service name. Every finding citing an uncertain attempt must include the word unknown.`
+		}
+		if slices.ContainsFunc(attempts, func(a store.IncidentAttempt) bool { return a.Cause == "unconfirmed_timeout" }) {
+			instructions += " A timeout means only that the sender stopped waiting. Say the receiver outcome is unknown. Do not infer unavailability."
+		}
 		evidence, ok = marshalIncidentObservations(attempts, true)
 	}
 	if !ok {
@@ -145,8 +154,9 @@ func (model *ollamaIncidentModel) explain(ctx context.Context, attempts []store.
 
 func marshalOllamaIncidentNotes(attempts []store.IncidentAttempt) ([]byte, bool) {
 	type note struct {
-		Observation string `json:"observation"`
-		Samples     []int  `json:"samples"`
+		Observation        string `json:"observation"`
+		DistinctDeliveries int    `json:"distinct_deliveries,omitempty"`
+		Samples            []int  `json:"samples"`
 	}
 	sampleByAttempt := make(map[string]int, len(attempts))
 	for index, attempt := range attempts {
@@ -159,6 +169,15 @@ func marshalOllamaIncidentNotes(attempts []store.IncidentAttempt) ([]byte, bool)
 	notes := make([]note, 0, len(findings))
 	for _, finding := range findings {
 		entry := note{Observation: finding.Text}
+		// Failure groups already share a destination and outcome. Count before
+		// limiting citations, without sending event identifiers to the model.
+		if len(finding.Evidence) > 0 && !slices.ContainsFunc(finding.Evidence, func(link incidentAttemptLink) bool { return link.Cause == "acknowledged" }) {
+			events := make(map[string]bool)
+			for _, link := range finding.Evidence {
+				events[link.EventID] = true
+			}
+			entry.DistinctDeliveries = len(events)
+		}
 		for _, attempt := range finding.Evidence[:min(len(finding.Evidence), 6)] {
 			entry.Samples = append(entry.Samples, sampleByAttempt[attempt.AttemptID])
 		}
@@ -200,6 +219,10 @@ func renderOllamaFindings(text string, attempts []store.IncidentAttempt) ([]inci
 			if !observed {
 				return nil, false
 			}
+		}
+		if strings.Contains(strings.ToLower(finding.Text), "unavailab") &&
+			!slices.ContainsFunc(finding.Evidence, func(link incidentAttemptLink) bool { return link.Cause == "http_503" }) {
+			return nil, false
 		}
 		for _, attempt := range finding.Evidence {
 			citedFailure = citedFailure || attempt.Cause != "acknowledged"

@@ -3,6 +3,23 @@ import { apiClient } from "../api/apiClient";
 import type { IncidentAttemptLinkDto, IncidentExplanationDto } from "../api/dto";
 import { failureLabel } from "./eventFilter";
 
+function operatorCheck(cause: string): string | undefined {
+  switch (cause) {
+    case "http_503":
+      return "Check the service’s availability and whether deliveries are still waiting. A later success for one event doesn’t tell us whether the backlog cleared.";
+    case "http_429":
+      return "The service is asking the sender to slow down. Compare the sending rate with the service’s limit. Sending more requests while it’s throttling traffic can prolong the delay.";
+    case "unconfirmed_lease_expired":
+      return "Check the worker logs for a restart or stall. The worker ran out of time to record a result, so the request may already have reached the service.";
+    case "unconfirmed_timeout":
+      return "Check the service logs for a slow response. The service may have finished the work even though the sender stopped waiting.";
+    case "unconfirmed":
+      return "Check whether the service recorded the request. The sender has no confirmation either way.";
+    case "local_failure":
+      return "Start with the sender logs. A local error alone doesn’t establish a service outage.";
+  }
+}
+
 export function IncidentExplanation({ onAttempt }: {
   onAttempt: (attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement) => void;
 }) {
@@ -40,6 +57,37 @@ export function IncidentExplanation({ onAttempt }: {
     }
   }
   const citedAttempts = Array.from(citations.values());
+  const checks = new Map<string, Set<string>>();
+  let uncertain = false;
+  for (const { attempt } of citedAttempts) {
+    if (attempt.cause.startsWith("unconfirmed")) uncertain = true;
+    const check = operatorCheck(attempt.cause);
+    if (!check) continue;
+    const services = checks.get(check) ?? new Set<string>();
+    services.add(attempt.destination);
+    checks.set(check, services);
+  }
+  // Count each event/service once, even when multiple findings cite its retries.
+  const problems = new Map<string, typeof citedAttempts[number]>();
+  for (const citation of citedAttempts) {
+    const a = citation.attempt;
+    if (a.cause === "acknowledged") continue;
+    const key = JSON.stringify([a.event_id, a.destination]);
+    if (a.attempt_no > (problems.get(key)?.attempt.attempt_no ?? 0)) problems.set(key, citation);
+  }
+  const needsReview = [...problems.values()].filter(({ attempt: problem }) =>
+    !citedAttempts.some(({ attempt: reply }) =>
+      reply.event_id === problem.event_id && reply.destination === problem.destination &&
+      reply.cause === "acknowledged" && reply.attempt_no > problem.attempt_no &&
+      Date.parse(reply.finished_at) > Date.parse(problem.finished_at)));
+
+  const reviewServices = [...new Set(needsReview.map(({ attempt }) => attempt.destination))];
+  const takeaway = needsReview.length
+    ? `Check ${reviewServices.join(" and ")} before retrying`
+    : problems.size
+      ? "All affected deliveries shown here got a later reply"
+      : "All cited attempts received successful replies";
+
   const comparisons: { earlier: typeof citedAttempts[number]; later: typeof citedAttempts[number] }[] = [];
   for (const later of citedAttempts) {
     const sameDelivery = (attempt: IncidentAttemptLinkDto) =>
@@ -56,7 +104,7 @@ export function IncidentExplanation({ onAttempt }: {
     if (comparisons.length === 3) break;
   }
 
-  function citationLink(attempt: IncidentAttemptLinkDto, number: number, compact: boolean) {
+  function citationLink(attempt: IncidentAttemptLinkDto, number: number, compact: boolean, review = false) {
     const query = new URLSearchParams({ event: attempt.event_id, attempt: attempt.attempt_id });
     const outcome = attempt.cause === "acknowledged" ? "Acknowledged" : failureLabel(attempt.cause);
     const description = `${attempt.destination} · ${outcome} · attempt ${attempt.attempt_no} · event …${attempt.event_id.slice(-8)}`;
@@ -65,7 +113,7 @@ export function IncidentExplanation({ onAttempt }: {
         className="incident-citation"
         href={`/?${query}`}
         key={attempt.attempt_id}
-        aria-label={`Citation ${number}, ${description}`}
+        aria-label={review ? `Check delivery status for ${description}` : `Citation ${number}, ${description}`}
         onClick={(event) => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -92,6 +140,14 @@ export function IncidentExplanation({ onAttempt }: {
             <p>No completed attempts in the last five minutes.</p>
           ) : (
             <>
+              <div className="incident-takeaway">
+                <strong>{takeaway}</strong>
+                {problems.size > 0 && (
+                  <span>{problems.size === 1
+                    ? needsReview.length ? "No successful reply appears after the latest problem in this sample." : "The service replied successfully on a later attempt."
+                    : `Of ${problems.size} affected deliveries cited, ${problems.size - needsReview.length} received a successful reply after the latest problem.`}</span>
+                )}
+              </div>
               <div className="incident-narrative">
                 {result.findings.map((finding) => (
                   <p key={finding.text}>
@@ -103,14 +159,42 @@ export function IncidentExplanation({ onAttempt }: {
                   </p>
                 ))}
               </div>
+              {problems.size > 0 && (
+                <div className="incident-comparison">
+                  <h5>Should I retry?</h5>
+                  {needsReview.length === 0 ? (
+                    <p>No manual retry is indicated for these deliveries.</p>
+                  ) : (
+                    <>
+                      <p>{problems.size === 1 ? "Check the delivery status." : `Check ${needsReview.length} of ${problems.size} affected deliveries.`} A later reply may be outside this sample. Open an attempt to see the current status.</p>
+                      <ul>
+                        {needsReview.slice(0, 3).map(({ attempt, number }) => (
+                          <li key={attempt.attempt_id}>{citationLink(attempt, number, false, true)}</li>
+                        ))}
+                      </ul>
+                      <p>If a retry is scheduled, let the worker try again. If the delivery is dead, automatic attempts have stopped. Resolve the cause and check for duplicate work before choosing <strong>Replay delivery</strong>.</p>
+                    </>
+                  )}
+                </div>
+              )}
+              {checks.size > 0 && (
+                <div className="incident-comparison">
+                  <h5>What to check next</h5>
+                  {Array.from(checks, ([check, services]) => (
+                    <p key={check}><strong>{Array.from(services).join(", ")}</strong> — {check}</p>
+                  ))}
+                  {uncertain && <p>Before replaying, look up the operation ID in the receiver’s records. If it already processed the request, replay could repeat the work unless it filters out duplicates.</p>}
+                </div>
+              )}
               {comparisons.length > 0 && (
                 <div className="incident-comparison">
                   <h5>What changed on a later attempt</h5>
-                  <p>Each example follows the same event sent to the same service. A successful reply confirms that the service responded.</p>
+                  <p>Each row follows one event at one service. The time between recorded outcomes does not measure the length of an outage.</p>
                   <ul>
                     {comparisons.map(({ earlier, later }) => (
                       <li key={later.attempt.attempt_id}>
                         <span>{citationLink(earlier.attempt, earlier.number, false)}</span>
+                        <span>{((Date.parse(later.attempt.finished_at) - Date.parse(earlier.attempt.finished_at)) / 1000).toLocaleString("en", { maximumFractionDigits: 3 })} s later</span>
                         <span>{citationLink(later.attempt, later.number, false)}</span>
                       </li>
                     ))}
@@ -125,7 +209,7 @@ export function IncidentExplanation({ onAttempt }: {
                   ))}
                 </ol>
               </details>
-              {result.source !== "ollama" && Array.from(citations.values()).some(({ attempt }) => attempt.cause.startsWith("unconfirmed")) &&
+              {result.source !== "ollama" && uncertain &&
                 <p className="supporting-copy">{result.uncertainty}</p>}
               <p className="incident-sample">
                 {result.source === "ollama" && "Generated locally with Ollama · "}

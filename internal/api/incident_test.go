@@ -312,6 +312,7 @@ func TestIncidentOllamaLiveEvaluation(t *testing.T) {
 func TestOllamaRejectsUnsupportedClaimsAboutUnconfirmedAttempts(t *testing.T) {
 	evidence := incidentEvalCases()[2].evidence.Attempts
 	for _, text := range []string{
+		`{"findings":[{"text":"Fulfillment was unavailable. The outcome is unknown.", "samples":[1]}]}`,
 		`{"findings":[{"text":"The worker crashed, but the webhook was delivered.", "samples":[1]}]}`,
 		`{"findings":[{"text":"The worker’s lease expired during Fulfillment’s attempt.", "samples":[1]}]}`,
 		`{"findings":[{"text":"Notification got a successful response.", "samples":[2]}]}`,
@@ -386,5 +387,35 @@ func TestOllamaIncidentNotesKeepRecoveryCitationsSeparate(t *testing.T) {
 		!slices.Equal(notes[1].Samples, []int{3}) || !slices.Equal(notes[2].Samples, []int{2, 1}) ||
 		!strings.Contains(notes[2].Observation, "one of the affected deliveries") {
 		t.Fatalf("unexpected references in Ollama notes: %+v", notes)
+	}
+}
+
+func TestOllamaImpactCountsBeforeCitationLimit(t *testing.T) {
+	failure := incidentEvalCases()[1].evidence.Attempts[0]
+	var attempts []store.IncidentAttempt
+	for i, id := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+		failure.AttemptID = id
+		if i >= 4 {
+			failure.EventID = "private-other-event"
+		}
+		attempts = append(attempts, failure)
+	}
+	raw, ok := marshalOllamaIncidentNotes(attempts)
+	var notes []struct {
+		Count       int    `json:"distinct_deliveries"`
+		Samples     []int  `json:"samples"`
+		Observation string `json:"observation"`
+	}
+	if !ok || json.Unmarshal(raw, &notes) != nil || len(notes) != 1 || notes[0].Count != 2 || len(notes[0].Samples) != 6 || !strings.Contains(notes[0].Observation, "7 attempts") || strings.Contains(string(raw), "private-other-event") {
+		t.Fatalf("incorrect impact or leaked identifier: %s", raw)
+	}
+}
+
+func TestOllamaLaterReplyRequiresMatchingDelivery(t *testing.T) {
+	attempts := incidentEvalCases()[1].evidence.Attempts
+	for _, claim := range []string{"Fulfillment later replied successfully.", "Fulfillment replied successfully on a retry.", "The retry succeeded."} {
+		if _, ok := renderOllamaFindings(`{"findings":[{"text":"`+claim+`","samples":[1,2]}]}`, attempts); ok {
+			t.Errorf("accepted unrelated reply: %s", claim)
+		}
 	}
 }
