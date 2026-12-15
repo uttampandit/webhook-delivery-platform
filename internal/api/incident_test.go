@@ -21,7 +21,7 @@ type incidentTestRepository struct {
 	tenant   string
 }
 
-func (repo *incidentTestRepository) ReadIncidentEvidence(_ context.Context, tenant string) (store.IncidentEvidence, error) {
+func (repo *incidentTestRepository) ReadIncidentEvidence(_ context.Context, tenant string, seconds int) (store.IncidentEvidence, error) {
 	repo.tenant = tenant
 	return repo.evidence, nil
 }

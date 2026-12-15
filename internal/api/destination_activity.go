@@ -16,6 +16,11 @@ type destinationActivityResponse struct {
 }
 
 func (server *Server) getDestinationActivity(w http.ResponseWriter, r *http.Request) {
+	seconds, valid := activityWindow(r.URL.RawQuery)
+	if !valid {
+		writeError(w, r, codeInvalidRequest)
+		return
+	}
 	if server.repository == nil {
 		writeError(w, r, codeDependencyUnavailable)
 		return
@@ -32,7 +37,7 @@ func (server *Server) getDestinationActivity(w http.ResponseWriter, r *http.Requ
 	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 
-	snapshot, err := server.repository.ReadDestinationActivity(ctx, principal.TenantID)
+	snapshot, err := server.repository.ReadDestinationActivity(ctx, principal.TenantID, seconds)
 	if err != nil {
 		writeError(w, r, codeDependencyUnavailable)
 		return
@@ -40,6 +45,6 @@ func (server *Server) getDestinationActivity(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(destinationActivityResponse{
-		SampledAt: snapshot.SampledAt, WindowSeconds: store.DestinationActivityWindowSeconds, Items: snapshot.Items,
+		SampledAt: snapshot.SampledAt, WindowSeconds: seconds, Items: snapshot.Items,
 	})
 }

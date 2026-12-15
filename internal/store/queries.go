@@ -192,7 +192,11 @@ func (r *QueryRepository) listEvents(ctx context.Context, tenantID string, limit
 			_ = tx.Rollback(cleanup)
 		}()
 		query = tx.Query
-		args = append(args, filter.Destination, filter.Kind, filter.Cause, filter.SampledAt)
+		seconds := filter.WindowSeconds
+		if seconds == 0 {
+			seconds = DestinationActivityWindowSeconds
+		}
+		args = append(args, filter.Destination, filter.Kind, filter.Cause, filter.SampledAt, seconds)
 		where = `
 			AND EXISTS (
 				SELECT 1 FROM deliveries d JOIN destinations dest ON dest.id = d.destination_id
@@ -202,7 +206,7 @@ func (r *QueryRepository) listEvents(ctx context.Context, tenantID string, limit
 						WHEN 'exhausted' THEN d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted'
 						WHEN 'failure' THEN EXISTS (
 							SELECT 1 FROM attempts a WHERE a.delivery_id = d.id
-								AND a.finished_at > $6::timestamptz - ` + failureWindowSQL + `
+								AND a.finished_at > $6::timestamptz - make_interval(secs => $7::int)
 								AND a.finished_at <= $6::timestamptz AND (` + failureCauseSQL + `) = $5
 						)
 						ELSE false

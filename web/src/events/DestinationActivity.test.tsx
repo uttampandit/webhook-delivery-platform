@@ -90,3 +90,27 @@ it("opens the selected cause with the original snapshot timestamp", async () => 
   fireEvent.click(screen.getByRole("button", { name: "View fulfillment backlog (0)" }));
   expect(select).toHaveBeenLastCalledWith({ destination: "fulfillment", kind: "backlog" });
 });
+
+it("shares a custom range with the report and failure links and clears stale results", async () => {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  vi.spyOn(apiClient, "getDestinationActivity").mockImplementation(async (_, minutes = 5) => ({
+    ...snapshot({ ...empty, failures: [{ cause: "http_503", count: 2, last_at: timestamp }] }),
+    window_seconds: minutes * 60,
+  }));
+  const explain = vi.spyOn(apiClient, "explainIncident").mockResolvedValue({
+    source: "rules", sampled_at: timestamp, sample_size: 0, findings: [], uncertainty: "",
+  });
+  const select = vi.fn();
+  render(<DestinationActivity onFilter={select} onAttempt={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Time range"), { target: { value: "custom" } });
+  fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "37" } });
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  fireEvent.click(await screen.findByRole("button", { name: "View fulfillment HTTP 503 failures (2)" }));
+  expect(select).toHaveBeenCalledWith(expect.objectContaining({ minutes: 37, sampledAt: timestamp }));
+  fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
+  expect(await screen.findByText("No completed attempts in the last 37 minutes.")).toBeTruthy();
+  expect(explain).toHaveBeenCalledWith(expect.any(AbortSignal), 37);
+  fireEvent.change(screen.getByLabelText("Time range"), { target: { value: "60" } });
+  expect(screen.queryByText("What happened")).toBeNull();
+  expect(await screen.findByText(/last 60 minutes/)).toBeTruthy();
+});

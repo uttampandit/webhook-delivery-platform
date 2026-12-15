@@ -23,7 +23,7 @@ type IncidentEvidence struct {
 
 // ReadIncidentEvidence samples the five latest failures and acknowledgments
 // per destination. Separate limits keep recovery traffic from hiding failures.
-func (repository *APIReadRepository) ReadIncidentEvidence(ctx context.Context, tenantID string) (IncidentEvidence, error) {
+func (repository *APIReadRepository) ReadIncidentEvidence(ctx context.Context, tenantID string, seconds int) (IncidentEvidence, error) {
 	if repository == nil || repository.pool == nil {
 		return IncidentEvidence{}, ErrStoreUnavailable
 	}
@@ -41,12 +41,12 @@ func (repository *APIReadRepository) ReadIncidentEvidence(ctx context.Context, t
 			FROM deliveries d JOIN attempts a ON a.delivery_id = d.id
 			WHERE d.tenant_id = $1 AND d.destination_id = target.id
 				AND (a.outcome = 'acknowledged') = sample.acknowledged
-				AND a.finished_at > clock.sampled_at - `+failureWindowSQL+`
+				AND a.finished_at > clock.sampled_at - make_interval(secs => $2::int)
 				AND a.finished_at <= clock.sampled_at
 			ORDER BY a.finished_at DESC, a.id
 			LIMIT 5
 		) recent ON true
-		ORDER BY recent.finished_at DESC NULLS LAST, recent.id`, tenantID)
+		ORDER BY recent.finished_at DESC NULLS LAST, recent.id`, tenantID, seconds)
 	if err != nil {
 		return IncidentEvidence{}, ErrStoreUnavailable
 	}

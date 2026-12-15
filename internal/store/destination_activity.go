@@ -31,7 +31,7 @@ type DestinationActivity struct {
 
 // ReadDestinationActivity uses one statement snapshot and a common window end
 // for every destination. Delivery creation and event acceptance share a timestamp.
-func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context, tenantID string) (DestinationActivitySnapshot, error) {
+func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context, tenantID string, seconds int) (DestinationActivitySnapshot, error) {
 	if repository == nil || repository.pool == nil {
 		return DestinationActivitySnapshot{}, ErrStoreUnavailable
 	}
@@ -44,7 +44,7 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 			FROM attempts a JOIN deliveries d ON d.id = a.delivery_id
 			CROSS JOIN clock
 			WHERE d.tenant_id = $1
-				AND a.finished_at > clock.sampled_at - `+failureWindowSQL+`
+				AND a.finished_at > clock.sampled_at - make_interval(secs => $2::int)
 				AND a.finished_at <= clock.sampled_at
 				AND a.outcome IN ('http_failure', 'unconfirmed', 'local_failure')
 			GROUP BY d.destination_id, cause
@@ -71,10 +71,10 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 		LEFT JOIN deliveries d ON d.tenant_id = target.tenant_id AND d.destination_id = target.id AND (
 			d.status IN ('pending', 'in_flight') OR
 			(d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted') OR
-			(d.confirmed_at > clock.sampled_at - `+failureWindowSQL+` AND d.confirmed_at <= clock.sampled_at)
+			(d.confirmed_at > clock.sampled_at - make_interval(secs => $2::int) AND d.confirmed_at <= clock.sampled_at)
 		)
 		GROUP BY clock.sampled_at, target.id, target.code
-		ORDER BY target.code`, tenantID)
+		ORDER BY target.code`, tenantID, seconds)
 	if err != nil {
 		return DestinationActivitySnapshot{}, ErrStoreUnavailable
 	}

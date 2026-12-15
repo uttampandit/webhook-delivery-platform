@@ -25,10 +25,11 @@ function destinationStatus(item: DestinationActivityDto) {
 }
 
 function DestinationActivityCard({
-  item, sampledAt, onFilter,
+  item, sampledAt, minutes, onFilter,
 }: {
   item: DestinationActivityDto;
   sampledAt: string;
+  minutes: number;
   onFilter: (filter: EventFilter) => void;
 }) {
   function filterButton(kind: "backlog" | "exhausted", count: number, label: string) {
@@ -73,7 +74,7 @@ function DestinationActivityCard({
                       aria-label={`View ${item.code} ${label} failures (${failure.count})`}
                       className="activity-link"
                       onClick={() => onFilter({
-                        destination: item.code, kind: "failure", cause: failure.cause, sampledAt,
+                        destination: item.code, kind: "failure", cause: failure.cause, sampledAt, ...(minutes === 5 ? {} : { minutes }),
                       })}
                       type="button"
                     >{label}</button>
@@ -90,15 +91,27 @@ function DestinationActivityCard({
   );
 }
 
-export function DestinationActivity({ onFilter, onAttempt }: {
+type ActivityProps = {
   onFilter: (filter: EventFilter) => void;
   onAttempt?: (attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement) => void;
+};
+
+export function DestinationActivity(props: ActivityProps) {
+  const [minutes, setMinutes] = useState(5);
+  return <ActivityWindow key={minutes} {...props} minutes={minutes} apply={setMinutes} />;
+}
+
+function ActivityWindow({ onFilter, onAttempt, minutes, apply }: ActivityProps & {
+  minutes: number;
+  apply: (minutes: number) => void;
 }) {
+  const presets = [5, 15, 30, 60, 360, 1440];
+  const [custom, setCustom] = useState(!presets.includes(minutes));
   const [snapshot, setSnapshot] = useState<DestinationActivitySnapshotDto | null>(null);
   const [refreshFailed, setRefreshFailed] = useState(false);
   const status = useVisiblePolling(async (signal) => {
     try {
-      const next = await apiClient.getDestinationActivity(signal);
+      const next = await apiClient.getDestinationActivity(signal, minutes);
       if (!signal.aborted) {
         setSnapshot(next);
         setRefreshFailed(false);
@@ -119,7 +132,7 @@ export function DestinationActivity({ onFilter, onAttempt }: {
         <div>
           <h3 id="activity-heading">Delivery activity</h3>
           {snapshot && (
-            <p>Acknowledgments and failures from the last {snapshot.window_seconds / 60} minutes</p>
+            <p>Acknowledgments and failures from the last {snapshot.window_seconds / 60} {minutes === 1 ? "minute" : "minutes"}</p>
           )}
         </div>
         {snapshot && (
@@ -128,15 +141,37 @@ export function DestinationActivity({ onFilter, onAttempt }: {
           </p>
         )}
       </header>
+      <form className="activity-window" onSubmit={(event) => {
+        event.preventDefault();
+        apply(Number(new FormData(event.currentTarget).get("minutes")));
+      }}>
+        <label>Time range
+          <select value={custom ? "custom" : minutes} onChange={(event) => {
+            const value = event.target.value;
+            setCustom(value === "custom");
+            if (value !== "custom") apply(Number(value));
+          }}>
+            {presets.map((value) => (
+              <option key={value} value={value}>Last {value < 60 ? `${value} minutes` : value === 60 ? "hour" : `${value / 60} hours`}</option>
+            ))}
+            <option value="custom">Custom…</option>
+          </select>
+        </label>
+        {custom && <>
+          <label>Last <input type="number" name="minutes" required min="1" max="1440" step="1" defaultValue={minutes} /> minutes</label>
+          <button className="secondary-button" type="submit">Apply</button>
+          <small>1–1,440 minutes</small>
+        </>}
+      </form>
       <p aria-live="polite" className="activity-refresh" role="status">{refreshMessage}</p>
       {snapshot === null && !refreshMessage ? <p>Loading delivery activity…</p> : null}
       {snapshot?.items.length === 0 && <p className="empty-state">No destinations are configured.</p>}
       {snapshot && snapshot.items.length > 0 && (
         <div className="activity-grid">
-          {snapshot.items.map((item) => <DestinationActivityCard item={item} sampledAt={snapshot.sampled_at} onFilter={onFilter} key={item.code} />)}
+          {snapshot.items.map((item) => <DestinationActivityCard item={item} minutes={minutes} sampledAt={snapshot.sampled_at} onFilter={onFilter} key={item.code} />)}
         </div>
       )}
-      {onAttempt && <IncidentExplanation onAttempt={onAttempt} />}
+      {onAttempt && <IncidentExplanation minutes={minutes} onAttempt={onAttempt} />}
     </section>
   );
 }

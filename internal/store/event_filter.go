@@ -3,10 +3,11 @@ package store
 import "time"
 
 type EventFilter struct {
-	Destination string
-	Kind        string
-	Cause       string
-	SampledAt   time.Time
+	WindowSeconds int
+	Destination   string
+	Kind          string
+	Cause         string
+	SampledAt     time.Time
 }
 
 // Both the dashboard summary and its drill-down use this classification.
@@ -17,5 +18,3 @@ const failureCauseSQL = `CASE
 	WHEN a.outcome = 'unconfirmed' THEN 'unconfirmed'
 	WHEN a.outcome = 'local_failure' THEN 'local_failure'
 END`
-
-const failureWindowSQL = `make_interval(secs => 300)`

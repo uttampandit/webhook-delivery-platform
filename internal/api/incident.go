@@ -42,7 +42,8 @@ type incidentExplanation struct {
 }
 
 func (server *Server) explainIncident(w http.ResponseWriter, r *http.Request) {
-	if r.ContentLength != 0 || r.URL.RawQuery != "" {
+	seconds, valid := activityWindow(r.URL.RawQuery)
+	if r.ContentLength != 0 || !valid {
 		writeError(w, r, codeInvalidRequest)
 		return
 	}
@@ -67,7 +68,7 @@ func (server *Server) explainIncident(w http.ResponseWriter, r *http.Request) {
 		dbTimeout = 3 * time.Second
 	}
 	dbCtx, cancelDB := context.WithTimeout(ctx, dbTimeout)
-	evidence, err := server.repository.ReadIncidentEvidence(dbCtx, principal.TenantID)
+	evidence, err := server.repository.ReadIncidentEvidence(dbCtx, principal.TenantID, seconds)
 	cancelDB()
 	if err != nil {
 		writeError(w, r, codeDependencyUnavailable)

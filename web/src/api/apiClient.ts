@@ -28,12 +28,12 @@ export class ApiClient {
     return this.getJson("/v1/destinations", isDestinationList, signal);
   }
 
-  async getDestinationActivity(signal?: AbortSignal): Promise<DestinationActivitySnapshotDto> {
-    return this.getJson("/v1/destinations/activity", isDestinationActivitySnapshot, signal);
+  async getDestinationActivity(signal?: AbortSignal, minutes = 5): Promise<DestinationActivitySnapshotDto> {
+    return this.getJson(`/v1/destinations/activity${minutes === 5 ? "" : `?minutes=${minutes}`}`, isDestinationActivitySnapshot, signal);
   }
 
-  async explainIncident(signal?: AbortSignal): Promise<IncidentExplanationDto> {
-    return this.requestJson("/v1/destinations/activity/explanation", isIncidentExplanation, signal, { method: "POST" }, false, 45_000);
+  async explainIncident(signal?: AbortSignal, minutes = 5): Promise<IncidentExplanationDto> {
+    return this.requestJson(`/v1/destinations/activity/explanation${minutes === 5 ? "" : `?minutes=${minutes}`}`, isIncidentExplanation, signal, { method: "POST" }, false, 45_000);
   }
 
   async getEvents(
@@ -50,6 +50,7 @@ export class ApiClient {
       if (filter.kind === "failure") {
         query.set("cause", filter.cause);
         query.set("sampled_at", filter.sampledAt);
+        if (filter.minutes) query.set("minutes", String(filter.minutes));
       }
     }
     return this.getJson(`/v1/events?${query.toString()}`, isEventList, signal);

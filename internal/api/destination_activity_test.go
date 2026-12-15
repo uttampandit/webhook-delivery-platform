@@ -17,7 +17,7 @@ type activityTestRepository struct {
 	deadline bool
 }
 
-func (repo *activityTestRepository) ReadDestinationActivity(ctx context.Context, tenant string) (store.DestinationActivitySnapshot, error) {
+func (repo *activityTestRepository) ReadDestinationActivity(ctx context.Context, tenant string, seconds int) (store.DestinationActivitySnapshot, error) {
 	repo.tenant = tenant
 	_, repo.deadline = ctx.Deadline()
 	return store.DestinationActivitySnapshot{
@@ -61,6 +61,14 @@ func TestDestinationActivityHTTP(t *testing.T) {
 				repo.tenant != settings.Registry().Tenant().ID {
 				t.Fatal("activity response must be private, time bound, and tenant scoped")
 			}
+		}
+	}
+}
+
+func TestActivityWindow(t *testing.T) {
+	for raw, want := range map[string]int{"": 300, "minutes=1": 60, "minutes=1440": 86400, "minutes=0": 0, "minutes=1441": 0, "minutes=1.5": 0, "minutes=7&minutes=9": 0, "other=10": 0} {
+		if got, ok := activityWindow(raw); got != want || ok != (want > 0) {
+			t.Errorf("%q got %d valid %v", raw, got, ok)
 		}
 	}
 }

@@ -39,11 +39,11 @@ type testRepository struct {
 	acceptDeadline  bool
 }
 
-func (repository *testRepository) ReadIncidentEvidence(context.Context, string) (store.IncidentEvidence, error) {
+func (repository *testRepository) ReadIncidentEvidence(context.Context, string, int) (store.IncidentEvidence, error) {
 	return store.IncidentEvidence{}, store.ErrStoreUnavailable
 }
 
-func (repository *testRepository) ReadDestinationActivity(context.Context, string) (store.DestinationActivitySnapshot, error) {
+func (repository *testRepository) ReadDestinationActivity(context.Context, string, int) (store.DestinationActivitySnapshot, error) {
 	return store.DestinationActivitySnapshot{}, repository.listError
 }
 

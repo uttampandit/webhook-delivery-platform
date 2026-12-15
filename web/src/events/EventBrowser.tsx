@@ -72,7 +72,7 @@ export function EventBrowser({
           <div>
             <strong>{filterLabel(filter)}</strong>
             {filter.kind === "failure" && (
-              <p className="supporting-copy">Five minutes ending <time dateTime={filter.sampledAt}>{formatTime(filter.sampledAt)}</time></p>
+              <p className="supporting-copy">{filter.minutes === 1 ? "1 minute" : `${filter.minutes ?? 5} minutes`} ending <time dateTime={filter.sampledAt}>{formatTime(filter.sampledAt)}</time></p>
             )}
           </div>
           <button className="secondary-button" onClick={onClearFilter} type="button">Clear filter</button>

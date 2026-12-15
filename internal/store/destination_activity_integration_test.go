@@ -28,7 +28,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	}
 	repo := NewAPIReadRepository(db.Pool)
 	tenantID := registry.Tenant().ID
-	empty, err := repo.ReadDestinationActivity(ctx, tenantID)
+	empty, err := repo.ReadDestinationActivity(ctx, tenantID, 300)
 	if err != nil || len(empty.Items) != 2 || empty.SampledAt.IsZero() {
 		t.Fatalf("initial snapshot=%+v err=%v", empty, err)
 	}
@@ -92,7 +92,19 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	current, err := repo.ReadDestinationActivity(ctx, tenantID)
+	wide, err := repo.ReadDestinationActivity(ctx, tenantID, 600)
+	if err != nil || len(wide.Items) != 2 || wide.Items[1].Acknowledged != 3 {
+		t.Fatalf("expanded activity: %+v %v", wide, err)
+	}
+	expanded, err := repo.ReadIncidentEvidence(ctx, tenantID, 600)
+	if err != nil || len(expanded.Attempts) != 6 {
+		t.Fatalf("expanded evidence: %+v %v", expanded, err)
+	}
+	matched, _, err := repo.ListFilteredEvents(ctx, tenantID, 20, nil, EventFilter{Destination: "fulfillment", Kind: "failure", Cause: "http_503", SampledAt: wide.SampledAt, WindowSeconds: 600})
+	if err != nil || len(matched) != 3 {
+		t.Fatalf("expanded filter: %d %v", len(matched), err)
+	}
+	current, err := repo.ReadDestinationActivity(ctx, tenantID, 300)
 	if err != nil || len(current.Items) != 2 {
 		t.Fatalf("current snapshot=%+v err=%v", current, err)
 	}
@@ -135,11 +147,11 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("out-of-window filter rows=%+v err=%v", rows, err)
 	}
-	other, err := repo.ReadDestinationActivity(ctx, "00000000-0000-4000-8000-000000000099")
+	other, err := repo.ReadDestinationActivity(ctx, "00000000-0000-4000-8000-000000000099", 300)
 	if err != nil || len(other.Items) != 0 || other.SampledAt.IsZero() {
 		t.Fatalf("other tenant snapshot=%+v err=%v", other, err)
 	}
-	evidence, err := repo.ReadIncidentEvidence(ctx, tenantID)
+	evidence, err := repo.ReadIncidentEvidence(ctx, tenantID, 300)
 	if err != nil || len(evidence.Attempts) != 5 || evidence.SampledAt.IsZero() {
 		t.Fatalf("incident evidence=%+v err=%v", evidence, err)
 	}
@@ -160,7 +172,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	evidence, err = repo.ReadIncidentEvidence(ctx, tenantID)
+	evidence, err = repo.ReadIncidentEvidence(ctx, tenantID, 300)
 	if err != nil || len(evidence.Attempts) != 6 {
 		t.Fatalf("destination limit suppressed independent evidence: %+v err=%v", evidence, err)
 	}
@@ -170,7 +182,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if last := evidence.Attempts[5]; last.DeliveryStatus != "succeeded" || last.Destination != "notification" || last.Cause != "http_429" {
 		t.Fatalf("notification evidence missing: %+v", last)
 	}
-	otherEvidence, err := repo.ReadIncidentEvidence(ctx, "00000000-0000-4000-8000-000000000099")
+	otherEvidence, err := repo.ReadIncidentEvidence(ctx, "00000000-0000-4000-8000-000000000099", 300)
 	if err != nil || len(otherEvidence.Attempts) != 0 || otherEvidence.SampledAt.IsZero() {
 		t.Fatalf("other tenant incident evidence=%+v err=%v", otherEvidence, err)
 	}

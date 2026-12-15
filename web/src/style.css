@@ -1153,3 +1153,31 @@ h3 {
 @keyframes incident-shimmer {
   to { background-position: 0 0; }
 }
+
+.activity-window,
+.activity-window label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.activity-window {
+  margin-top: 0.8rem;
+  font-size: 0.9rem;
+  color: #345247;
+}
+
+.activity-window select,
+.activity-window input {
+  padding: 0.5rem;
+  background: white;
+  color: #183e31;
+  font: inherit;
+  border: 1px solid #a4bdaf;
+  border-radius: 0.55rem;
+}
+
+.activity-window input {
+  width: 5.5rem;
+}

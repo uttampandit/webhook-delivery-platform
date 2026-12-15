@@ -16,8 +16,8 @@ import (
 )
 
 type Repository interface {
-	ReadIncidentEvidence(context.Context, string) (store.IncidentEvidence, error)
-	ReadDestinationActivity(context.Context, string) (store.DestinationActivitySnapshot, error)
+	ReadIncidentEvidence(context.Context, string, int) (store.IncidentEvidence, error)
+	ReadDestinationActivity(context.Context, string, int) (store.DestinationActivitySnapshot, error)
 	Replay(context.Context, string, string, string, string, int) (store.ReplayResult, error)
 	Ping(context.Context) error
 	CheckReadiness(context.Context, config.Registry) error

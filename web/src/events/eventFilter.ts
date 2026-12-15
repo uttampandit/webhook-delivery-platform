@@ -1,6 +1,6 @@
 export type EventFilter =
   | { destination: string; kind: "backlog" | "exhausted" }
-  | { destination: string; kind: "failure"; cause: string; sampledAt: string };
+  | { destination: string; kind: "failure"; cause: string; sampledAt: string; minutes?: number };
 
 export function failureLabel(cause: string): string {
   if (cause.startsWith("http_")) return `HTTP ${cause.slice(5)}`;

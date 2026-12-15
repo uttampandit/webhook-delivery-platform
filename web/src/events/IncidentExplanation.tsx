@@ -20,7 +20,8 @@ function operatorCheck(cause: string): string | undefined {
   }
 }
 
-export function IncidentExplanation({ onAttempt }: {
+export function IncidentExplanation({ onAttempt, minutes = 5 }: {
+  minutes?: number;
   onAttempt: (attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement) => void;
 }) {
   const [result, setResult] = useState<IncidentExplanationDto | null>(null);
@@ -41,7 +42,7 @@ export function IncidentExplanation({ onAttempt }: {
     setError(false);
     setResult(null);
     try {
-      const explanation = await apiClient.explainIncident(controller.signal);
+      const explanation = await apiClient.explainIncident(controller.signal, minutes);
       if (!controller.signal.aborted) setResult(explanation);
     } catch {
       if (!controller.signal.aborted) setError(true);
@@ -147,7 +148,7 @@ export function IncidentExplanation({ onAttempt }: {
         <section aria-labelledby="incident-explanation-title" className="incident-result">
           <h4 id="incident-explanation-title">What happened</h4>
           {result.findings.length === 0 ? (
-            <p>No completed attempts in the last five minutes.</p>
+            <p>No completed attempts in the last {minutes} {minutes === 1 ? "minute" : "minutes"}.</p>
           ) : (
             <>
               <div className="incident-takeaway">
@@ -232,7 +233,7 @@ export function IncidentExplanation({ onAttempt }: {
               <p className="incident-sample">
                 {result.source === "ollama" && "Generated locally with Ollama · "}
                 {result.source === "rules" && "Rules-based summary · "}
-                Delivery activity from the last five minutes
+                Delivery activity from the last {minutes} {minutes === 1 ? "minute" : "minutes"}
               </p>
             </>
           )}
