@@ -102,7 +102,7 @@ it("shares a custom range with the report and failure links and clears stale res
   });
   const select = vi.fn();
   render(<DestinationActivity onFilter={select} onAttempt={vi.fn()} />);
-  fireEvent.change(screen.getByLabelText("Time range"), { target: { value: "custom" } });
+  fireEvent.click(screen.getByText("Last 5 min"));
   fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "37" } });
   fireEvent.click(screen.getByRole("button", { name: "Apply" }));
   fireEvent.click(await screen.findByRole("button", { name: "View fulfillment HTTP 503 failures (2)" }));
@@ -110,7 +110,8 @@ it("shares a custom range with the report and failure links and clears stale res
   fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
   expect(await screen.findByText("No completed attempts in the last 37 minutes.")).toBeTruthy();
   expect(explain).toHaveBeenCalledWith(expect.any(AbortSignal), 37);
-  fireEvent.change(screen.getByLabelText("Time range"), { target: { value: "60" } });
+  fireEvent.click(screen.getByText("Last 37 min"));
+  fireEvent.click(screen.getByRole("button", { name: "1 hr" }));
   expect(screen.queryByText("What happened")).toBeNull();
   expect(await screen.findByText(/last 60 minutes/)).toBeTruthy();
 });

@@ -1154,30 +1154,127 @@ h3 {
   to { background-position: 0 0; }
 }
 
-.activity-window,
-.activity-window label {
+.activity-panel-heading {
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.activity-tools, .range-picker summary, .range-entry, .range-options label {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.55rem;
 }
 
-.activity-window {
-  margin-top: 0.8rem;
-  font-size: 0.9rem;
-  color: #345247;
+.activity-tools {
+  margin-left: auto;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
-.activity-window select,
-.activity-window input {
-  padding: 0.5rem;
+.activity-tools .activity-sampled {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.range-picker {
+  position: relative;
+  color: #204d40;
+  font-size: 0.875rem;
+}
+
+.range-picker summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.65rem 0.8rem;
+  background: #f6faf8;
+  border: 1px solid #c7dacf;
+  border-radius: 0.75rem;
+  box-shadow: 0 2px 3px #11352608;
+}
+
+.range-picker summary::-webkit-details-marker {
+  display: none;
+}
+
+.range-picker[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.range-picker summary:hover, .range-picker[open] summary {
+  background: #e9f5ef;
+  border-color: #72aa94;
+}
+
+.range-options {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(18rem, 82vw);
+  padding: 1rem;
   background: white;
-  color: #183e31;
-  font: inherit;
-  border: 1px solid #a4bdaf;
-  border-radius: 0.55rem;
+  border: 1px solid #d6e4dc;
+  border-radius: 1rem;
+  box-shadow: 0 12px 36px #153c3026, 0 2px 6px #153c300a;
 }
 
-.activity-window input {
-  width: 5.5rem;
+.range-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.4rem;
+  margin: 0.8rem 0;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid #e1ebe5;
+}
+
+.range-options button, .range-entry input {
+  font: inherit;
+  color: inherit;
+  background: white;
+  border: 1px solid #ceded5;
+  border-radius: 0.55rem;
+  padding: 0.6rem 0.4rem;
+}
+
+.range-options button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.range-options button:hover {
+  background: #edf7f2;
+}
+
+.range-options button[aria-pressed="true"], .range-entry button {
+  background: #17664e;
+  border-color: #17664e;
+  color: white;
+}
+
+.range-entry button {
+  padding-inline: 1.2rem;
+}
+
+.range-entry button:hover {
+  background: #104e3b;
+}
+
+.range-options label {
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+  font-weight: 600;
+}
+
+.range-options label span {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: #536b60;
+}
+
+.range-entry input {
+  min-width: 0;
+  flex: 1;
+  padding-left: 0.7rem;
 }

@@ -66,7 +66,7 @@ If `.env` already exists, keep it and skip `make init-env`; the helper refuses t
 
 ### Explain a delivery incident
 
-In **Delivery activity**, choose a **Time range** or select **Custom** and apply 1–1,440 whole minutes. The rolling window defaults to five minutes and resets on reload. Backlog and exhausted counts reflect current state. Click **Explain incident** after running an outage or failure scenario. Follow the numbered links in the explanation to open the matching attempt in event history. **View delivery attempts** lists the full evidence. The report covers up to five failures and five acknowledgments per destination from the selected time range.
+In **Delivery activity**, open the clock button, choose a preset or use **Custom range** and apply 1–1,440 whole minutes. The rolling window defaults to five minutes and resets on reload. Backlog and exhausted counts reflect current state. Click **Explain incident** after running an outage or failure scenario. Follow the numbered links in the explanation to open the matching attempt in event history. **View delivery attempts** lists the full evidence. The report covers up to five failures and five acknowledgments per destination from the selected time range.
 
 Set the provider in the private `.env` file, then apply it to a running stack with `docker compose up -d --build api`.
 
