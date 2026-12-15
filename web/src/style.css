@@ -1061,34 +1061,56 @@ h3 {
   white-space: nowrap;
 }
 
+@property --incident-angle {
+  syntax: "<angle>";
+  initial-value: 65deg;
+  inherits: false;
+}
+
 .incident-explain-button {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: 2.85rem;
   align-items: center;
-  gap: 0.55rem;
-  padding: 0.55rem 0.95rem;
-  border: 1px solid #4b4b86;
-  border-radius: 0.7rem;
-  background: linear-gradient(120deg, #343563, #514480);
-  color: #fff;
+  gap: 0.6rem;
+  padding: 0.55rem 1.18rem;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(112deg, #14264c, #241d4e 58%, #392058) padding-box,
+    conic-gradient(from var(--incident-angle),
+      #728aff, #77eaff 12%, white 16%, #65bbff 21%, #6557ce 36%,
+      #ab77ff 52%, #fface8 62%, white 66%, #ed9aff 71%, #8166ef 86%, #728aff) border-box;
+  box-shadow: -3px 2px 12px #397aff38, 3px 2px 12px #b451ef30;
+  color: white;
   font: inherit;
   font-weight: 650;
   cursor: pointer;
+  animation: incident-orbit 6s linear infinite;
+  transition: box-shadow 200ms ease;
 }
 
-.incident-explain-button:hover {
-  background: linear-gradient(120deg, #414276, #655194);
+@keyframes incident-orbit {
+  to { --incident-angle: 425deg; }
+}
+
+.incident-explain-button:hover,
+.incident-explain-button:disabled {
+  box-shadow: -4px 2px 16px #397aff61, 4px 2px 16px #b451ef54, inset 0 0 15px #9882ff40;
 }
 
 .incident-explain-button:disabled {
   cursor: progress;
+  animation-duration: 2s;
 }
 
 .incident-explain-spark {
   display: inline-block;
-  color: #e7ddff;
+  font-size: 1.35em;
+  background: linear-gradient(135deg, #71eaff 22%, white 48%, #efa2ff 75%);
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 5px #99bcff99);
   line-height: 1;
-  animation: incident-spark-pulse 2.2s ease-in-out 2;
 }
 
 .incident-explain-button[aria-busy="true"] .incident-explain-spark {
@@ -1101,7 +1123,7 @@ h3 {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .incident-explain-spark,
+  .incident-explain-button,
   .incident-explain-button[aria-busy="true"] .incident-explain-spark {
     animation: none;
   }
