@@ -1140,3 +1140,16 @@ h3 {
 .incident-takeaway span {
   font-size: 0.9rem;
 }
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .incident-explain-button:disabled .incident-label {
+    background: linear-gradient(105deg, #d3dbff 35%, #fff 48%, #a9efff 53%, #ebcaff 60%, #d3dbff 68%) 100% 0 / 300% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: incident-shimmer 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes incident-shimmer {
+  to { background-position: 0 0; }
+}

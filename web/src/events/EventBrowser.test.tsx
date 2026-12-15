@@ -669,7 +669,7 @@ it("counts a delivery once and checks its latest problem even after a previous s
     const onAttempt = vi.fn();
     render(<IncidentExplanation onAttempt={onAttempt} />);
     fireEvent.click(screen.getByRole("button", { name: "Explain incident" }));
-    const section = within((await screen.findByText("Should I retry?")).parentElement!);
+    const section = within((await screen.findByText("Is any action required?")).parentElement!);
     expect(screen.getByText("Check fulfillment before retrying")).toBeTruthy();
     expect(screen.getByText(/Of 2 affected deliveries cited, 1 received/)).toBeTruthy();
     expect(section.getByText(/1 of 2 affected deliveries/)).toBeTruthy();
@@ -700,5 +700,28 @@ it.each([
     expect(screen.queryByText(/outside this sample/)).toBeNull();
   } finally {
     explain.mockRestore();
+  }
+});
+
+it("announces a long analysis and clears the reminder after a failed request", async () => {
+  vi.useFakeTimers();
+  let fail = () => {};
+  const explain = vi.spyOn(apiClient, "explainIncident").mockImplementation(() =>
+    new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+  try {
+    render(<IncidentExplanation onAttempt={vi.fn()} />);
+    const button = screen.getByRole("button", { name: "Explain incident" });
+    fireEvent.click(button);
+    expect(button.textContent).toContain("Analyzing incident…");
+    expect(button.hasAttribute("disabled")).toBe(true);
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(screen.getByRole("status").textContent).toBe("Still analyzing…");
+    await act(async () => fail());
+    expect(screen.getByRole("status").textContent).toBe("");
+    expect(button.textContent).toContain("Explain incident");
+    expect(button.hasAttribute("disabled")).toBe(false);
+  } finally {
+    explain.mockRestore();
+    vi.useRealTimers();
   }
 });

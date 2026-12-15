@@ -24,7 +24,8 @@ export function IncidentExplanation({ onAttempt }: {
   onAttempt: (attempt: IncidentAttemptLinkDto, trigger: HTMLAnchorElement) => void;
 }) {
   const [result, setResult] = useState<IncidentExplanationDto | null>(null);
-  const [pending, setPending] = useState(false);
+  const [progress, setProgress] = useState("");
+  const pending = progress !== "";
   const [error, setError] = useState(false);
   const request = useRef<AbortController | null>(null);
 
@@ -34,7 +35,9 @@ export function IncidentExplanation({ onAttempt }: {
     if (request.current !== null) return;
     const controller = new AbortController();
     request.current = controller;
-    setPending(true);
+    setProgress("Analyzing incident…");
+    const reminder = window.setTimeout(() => setProgress("Still analyzing…"), 10000);
+    controller.signal.addEventListener("abort", () => window.clearTimeout(reminder), { once: true });
     setError(false);
     setResult(null);
     try {
@@ -43,8 +46,9 @@ export function IncidentExplanation({ onAttempt }: {
     } catch {
       if (!controller.signal.aborted) setError(true);
     } finally {
+      window.clearTimeout(reminder);
       request.current = null;
-      if (!controller.signal.aborted) setPending(false);
+      if (!controller.signal.aborted) setProgress("");
     }
   }
 
@@ -135,9 +139,9 @@ export function IncidentExplanation({ onAttempt }: {
     <div className="incident-explanation">
       <button className="incident-explain-button" type="button" disabled={pending} aria-busy={pending} onClick={() => void explain()}>
         <span className="incident-explain-spark" aria-hidden="true">✦</span>
-        {pending ? "Writing explanation…" : "Explain incident"}
+        <span className="incident-label">{progress || "Explain incident"}</span>
       </button>
-      <span className="incident-explain-status" role="status">{pending ? "Writing explanation…" : ""}</span>
+      <span className="incident-explain-status" role="status">{progress}</span>
       {error && <p role="alert">Could not read incident evidence. Try again.</p>}
       {result && (
         <section aria-labelledby="incident-explanation-title" className="incident-result">
@@ -170,7 +174,7 @@ export function IncidentExplanation({ onAttempt }: {
               </div>
               {problems.size > 0 && (
                 <div className="incident-comparison">
-                  <h5>Should I retry?</h5>
+                  <h5>Is any action required?</h5>
                   {hasStatus && problems.size - needsReview.length > comparisons.length && (
                     <p>The delivery records confirm more successes than the paired attempts in this report show. A successful retry can fall outside the five most recent replies sampled per service.</p>
                   )}
