@@ -201,6 +201,7 @@ function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] })
         key={selection.revision}
         destinations={destinations}
         filter={selection.filter}
+        onLookup={(id) => selectFilter({ kind: "lookup", id })}
         replayCache={pendingReplays}
         focusOnMount={selection.revision > 0 && !selection.evidence}
         initialAttempt={selection.evidence}

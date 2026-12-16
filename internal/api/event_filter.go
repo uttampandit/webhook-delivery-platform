@@ -10,6 +10,18 @@ import (
 )
 
 func parseEventFilter(query url.Values) (store.EventFilter, error) {
+	if query.Has("lookup") {
+		id := strings.ToLower(query.Get("lookup"))
+		if len(query["lookup"]) != 1 || !isValidUUIDParam(id) {
+			return store.EventFilter{}, store.ErrInvalidInput
+		}
+		for key := range query {
+			if key != "lookup" && key != "limit" && key != "cursor" {
+				return store.EventFilter{}, store.ErrInvalidInput
+			}
+		}
+		return store.EventFilter{LookupID: id}, nil
+	}
 	if query.Has("ids") {
 		if len(query) != 1 || len(query["ids"]) != 1 || len(query.Get("ids")) > 37*store.MaxPageLimit-1 {
 			return store.EventFilter{}, store.ErrInvalidInput

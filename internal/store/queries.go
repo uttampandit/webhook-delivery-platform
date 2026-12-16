@@ -180,7 +180,15 @@ func (r *QueryRepository) listEvents(ctx context.Context, tenantID string, limit
 	args := []any{tenantUUID, fetchLimit}
 	where := ""
 	query := r.pool.Query
-	if filter.EventIDs != nil {
+	if filter.LookupID != "" {
+		id, err := parseCanonicalUUID(filter.LookupID)
+		if err != nil || filter.Destination != "" || filter.EventIDs != nil {
+			return nil, nil, ErrInvalidInput
+		}
+		args = append(args, id)
+		// Delivery IDs are stable operation IDs, including across replay cycles.
+		where = ` AND e.id IN ($3::uuid, (SELECT event_id FROM deliveries WHERE tenant_id=$1 AND id=$3))`
+	} else if filter.EventIDs != nil {
 		if len(filter.EventIDs) == 0 || len(filter.EventIDs) > limit || cursor != nil || filter.Destination != "" {
 			return nil, nil, ErrInvalidInput
 		}

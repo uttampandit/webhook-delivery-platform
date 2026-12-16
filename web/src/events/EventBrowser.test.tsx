@@ -724,3 +724,31 @@ it("announces a long analysis and clears the reminder after a failed request", a
     vi.useRealTimers();
   }
 });
+
+it("validates an exact global ID, identifies the matching destination, and clears the search", async () => {
+  const lookup = vi.fn();
+  const clear = vi.fn();
+  const item = listItem(id9);
+  item.deliveries[0].id = idA;
+  const read = vi.spyOn(apiClient, "getEvents").mockResolvedValue(listPage([item], null));
+  try {
+    const view = render(<EventBrowser onLookup={lookup} />);
+    const input = screen.getByLabelText("Find by event or operation ID");
+    fireEvent.change(input, { target: { value: "invalid" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(screen.getByText(/including the hyphens/)).toBeTruthy();
+    expect(lookup).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: ` ${idA.toUpperCase()} ` } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(lookup).toHaveBeenCalledWith(idA);
+    view.rerender(<EventBrowser key="lookup" filter={{kind: "lookup", id: idA}} onClearFilter={clear} />);
+    await screen.findByText("fulfillment operation");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(clear).toHaveBeenCalledOnce();
+    read.mockResolvedValue(listPage([], null));
+    view.rerender(<EventBrowser key="unknown" filter={{kind: "lookup", id: id8}} />);
+    await screen.findByText("No event or operation matches this ID.");
+  } finally {
+    read.mockRestore();
+  }
+});

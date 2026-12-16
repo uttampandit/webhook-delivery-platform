@@ -33,7 +33,7 @@ function DestinationActivityCard({
   minutes: number;
   onFilter: (filter: EventFilter) => void;
 }) {
-  function filterButton(kind: Exclude<EventFilter["kind"], "failure">, count: number, label: string) {
+  function filterButton(kind: Exclude<EventFilter["kind"], "failure" | "lookup">, count: number, label: string) {
     return (
       <button
         aria-label={`View ${item.code} ${label} (${count})`}

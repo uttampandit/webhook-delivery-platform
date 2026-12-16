@@ -44,7 +44,9 @@ export class ApiClient {
   ): Promise<EventListDto> {
     const query = new URLSearchParams({ limit: String(limit) });
     if (cursor) query.set("cursor", cursor);
-    if (filter) {
+    if (filter?.kind === "lookup") {
+      query.set("lookup", filter.id);
+    } else if (filter) {
       query.set("destination", filter.destination);
       query.set("filter", filter.kind);
       if (filter.kind === "failure") {

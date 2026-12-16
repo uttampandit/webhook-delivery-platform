@@ -56,6 +56,24 @@ func TestQueryRepositoryPostgreSQL(t *testing.T) {
 		t.Fatal("accept event 2:", err)
 	}
 
+	t.Run("lookup by event or stable operation stays tenant scoped", func(t *testing.T) {
+		for _, id := range []string{accepted1.EventID, accepted1.DeliveryIDs[0]} {
+			filter := EventFilter{LookupID: id}
+			items, next, err := queryRepo.ListFilteredEvents(ctx, tenantID, 20, nil, filter)
+			if err != nil || len(items) != 1 || items[0].ID != accepted1.EventID || next != nil {
+				t.Fatalf("lookup %s: %+v %v", id, items, err)
+			}
+			items, _, err = queryRepo.ListFilteredEvents(ctx, "00000000-0000-4000-8000-000000000099", 20, nil, filter)
+			if err != nil || len(items) != 0 {
+				t.Fatalf("other tenant: %+v %v", items, err)
+			}
+		}
+		items, _, err := queryRepo.ListFilteredEvents(ctx, tenantID, 20, nil, EventFilter{LookupID: destinations[0].ID})
+		if err != nil || len(items) != 0 {
+			t.Fatalf("unknown ID: %+v %v", items, err)
+		}
+	})
+
 	t.Run("list returns events newest-first", func(t *testing.T) {
 		items, nextCursor, err := queryRepo.ListEvents(ctx, tenantID, 10, nil)
 		if err != nil {

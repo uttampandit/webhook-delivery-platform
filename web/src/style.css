@@ -962,6 +962,35 @@ h3 {
   color: #4d6056;
 }
 
+.event-search {
+  margin: 1rem 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.lookup-fields {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.event-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.7rem;
+  border: 1px solid #82998b;
+  border-radius: 0.5rem;
+  background: white;
+}
+
+.event-filter strong {
+  overflow-wrap: anywhere;
+}
+
+.filter-description {
+  min-width: 0;
+}
+
 .event-filter {
   margin: 0.85rem 0;
   padding: 0.7rem 0.8rem;

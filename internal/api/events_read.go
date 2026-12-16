@@ -144,7 +144,7 @@ func (server *Server) listEvents(w http.ResponseWriter, r *http.Request) {
 	var nextCursor *store.EventCursor
 	if len(filter.EventIDs) > 0 {
 		items, nextCursor, err = server.repository.ListFilteredEvents(ctx, principal.TenantID, len(filter.EventIDs), nil, filter)
-	} else if filter.Destination == "" {
+	} else if filter.Destination == "" && filter.LookupID == "" {
 		items, nextCursor, err = server.repository.ListEvents(ctx, principal.TenantID, limit, cursor)
 	} else {
 		items, nextCursor, err = server.repository.ListFilteredEvents(ctx, principal.TenantID, limit, cursor, filter)

@@ -19,15 +19,17 @@ const PAGE_SIZE = 20;
 export type AttemptSelection = { eventId: string; attemptId: string; trigger?: HTMLAnchorElement };
 
 export function EventBrowser({
-  destinations = [], filter = null, focusOnMount = false, onClearFilter, replayCache, initialAttempt,
+  destinations = [], filter = null, focusOnMount = false, onClearFilter, onLookup, replayCache, initialAttempt,
 }: {
   destinations?: DestinationDto[];
   filter?: EventFilter | null;
   focusOnMount?: boolean;
   onClearFilter?: () => void;
+  onLookup?: (id: string) => void;
   replayCache?: PendingReplays;
   initialAttempt?: AttemptSelection;
 }) {
+  const [invalidID, setInvalidID] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(initialAttempt?.eventId ?? null);
   const [selectedAttemptId, setSelectedAttemptId] = useState(initialAttempt?.attemptId);
 
@@ -67,9 +69,30 @@ export function EventBrowser({
           <h2 id="events-heading" ref={listHeading} tabIndex={-1}>Events</h2>
         </div>
       </div>
+      {onLookup && selectedEventId === null && (
+        <form className="event-search" aria-label="Search event history" onSubmit={(event) => {
+          event.preventDefault();
+          const id = String(new FormData(event.currentTarget).get("lookup")).trim().toLowerCase();
+          if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) {
+            setInvalidID(true);
+            return;
+          }
+          onLookup(id);
+        }}>
+          <label htmlFor="event-lookup">Find by event or operation ID</label>
+          <div className="lookup-fields">
+            <input id="event-lookup" name="lookup" type="search" placeholder="Paste a full UUID"
+              autoComplete="off" spellCheck={false} maxLength={128} aria-invalid={invalidID}
+              defaultValue={filter?.kind === "lookup" ? filter.id : ""}
+              onChange={() => setInvalidID(false)} />
+            <button className="secondary-button" type="submit">Search</button>
+          </div>
+          {invalidID && <p className="event-error" role="alert">Enter a full event or operation UUID, including the hyphens.</p>}
+        </form>
+      )}
       {filter && (
         <div className="event-filter">
-          <div>
+          <div className="filter-description">
             <strong>{filterLabel(filter)}</strong>
             {filter.kind === "failure" && (
               <p className="supporting-copy">{filter.minutes === 1 ? "1 minute" : `${filter.minutes ?? 5} minutes`} ending <time dateTime={filter.sampledAt}>{formatTime(filter.sampledAt)}</time></p>
@@ -282,7 +305,7 @@ function EventListView({
         </div>
       ) : null}
       {!loading && events.length === 0 && !errorMessage ? (
-        <p className="empty-state">{filter ? "No events match this filter." : "No events have been accepted yet."}</p>
+        <p className="empty-state">{filter?.kind === "lookup" ? "No event or operation matches this ID." : filter ? "No events match this filter." : "No events have been accepted yet."}</p>
       ) : null}
       {events.length > 0 ? (
         <ol aria-label="Events, newest first" className="event-list">
@@ -294,6 +317,10 @@ function EventListView({
                 type="button"
               >
                 <span className="event-type">{event.type}</span>
+                {filter?.kind === "lookup" && (
+                  <strong>{event.id === filter.id ? "Event ID match" :
+                    `${event.deliveries.find((delivery) => delivery.id === filter.id)?.destination_code} operation`}</strong>
+                )}
                 <time dateTime={event.created_at}>{formatTime(event.created_at)}</time>
                 <code>…{shortId(event.id)}</code>
               </button>

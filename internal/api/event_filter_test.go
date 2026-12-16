@@ -59,3 +59,17 @@ func TestEventSummaryIDs(t *testing.T) {
 		t.Fatalf("full batch: %+v %v", f, err)
 	}
 }
+
+func TestLookupFilter(t *testing.T) {
+	const id = "a0000000-0000-4000-8000-000000000001"
+	f, err := parseEventFilter(url.Values{"lookup": {strings.ToUpper(id)}, "limit": {"20"}})
+	if err != nil || f.LookupID != id {
+		t.Fatalf("lookup %+v %v", f, err)
+	}
+	for _, raw := range []string{"lookup=", "lookup=short", "lookup=" + id + "&lookup=" + id, "lookup=" + id + "&destination=fulfillment", "lookup=" + id + "&ids=" + id} {
+		q, _ := url.ParseQuery(raw)
+		if _, err := parseEventFilter(q); err == nil {
+			t.Fatalf("accepted %s", raw)
+		}
+	}
+}
