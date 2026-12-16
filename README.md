@@ -33,7 +33,7 @@ The central question is: **what if a receiver commits its work, but the sender n
 - **Lease recovery:** a worker-side reaper preserves abandoned attempts as unconfirmed and schedules a retry or exhaustion. Fencing rejects stale database writes; it cannot prevent an already-issued external request.
 - **Audited replay:** authenticated, idempotent replay starts a fresh cycle for a dead delivery while preserving its operation ID, body, destination snapshots, and lifetime attempt history.
 - **Synthetic receivers:** signed normal-mode requests support persisted deduplication on or off. Controls use a separate token-protected listener. Scenarios support `normal`, `http_503`, `http_429` and `commit_drop_once`; the latter consumes a persisted flag and closes the connection after commit.
-- **Read API:** authenticated event list/detail expose delivery, attempt and replay history. List pagination uses timestamp/UUID cursors.
+- **Read API:** authenticated event list/detail expose delivery, attempt and replay history. List pagination uses timestamp/UUID cursors. The dashboard refreshes older rows using compact summaries via `GET /v1/events?ids=<uuid>,<uuid>` with up to 100 distinct event IDs per request. Unknown IDs are omitted and missing rows retain a stale warning.
 - **Bounded observability:** JSON logs retain allowlisted fields and fixed error codes; private Prometheus endpoints expose bounded ingest/attempt counters, declared histograms, and tenant-scoped queue gauges. Runtime counters are not the durable audit record; see [observability details](docs/observability.md).
 
 Defaults: worker concurrency 4, HTTP deadline 5 seconds, lease 30 seconds, lease recovery tick 1 second. Destinations are fixed. API and control tokens come from local configuration.

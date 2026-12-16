@@ -1,7 +1,9 @@
 package api
 
 import (
+	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 )
 
@@ -36,5 +38,24 @@ func TestParseEventFilter(t *testing.T) {
 		if _, err := parseEventFilter(query); (err == nil) != test.valid {
 			t.Errorf("parseEventFilter(%q) error=%v, want valid=%t", test.query, err, test.valid)
 		}
+	}
+}
+
+func TestEventSummaryIDs(t *testing.T) {
+	ids := make([]string, 101)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("00000000-0000-4000-8000-%012d", i)
+	}
+	for _, query := range []url.Values{
+		{"ids": {""}}, {"ids": {"bad"}}, {"ids": {ids[0], ids[1]}}, {"ids": {ids[0] + "," + ids[0]}},
+		{"ids": {strings.Join(ids, ",")}}, {"ids": {ids[0]}, "limit": {"1"}}, {"ids": {ids[0]}, "cursor": {"invalid"}},
+	} {
+		if _, err := parseEventFilter(query); err == nil {
+			t.Fatalf("unexpectedly accepted %v", query)
+		}
+	}
+	f, err := parseEventFilter(url.Values{"ids": {strings.Join(ids[:100], ",")}})
+	if err != nil || len(f.EventIDs) != 100 || f.EventIDs[99] != ids[99] {
+		t.Fatalf("full batch: %+v %v", f, err)
 	}
 }

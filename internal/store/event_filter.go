@@ -3,6 +3,7 @@ package store
 import "time"
 
 type EventFilter struct {
+	EventIDs      []string
 	WindowSeconds int
 	Destination   string
 	Kind          string

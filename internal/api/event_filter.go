@@ -10,6 +10,20 @@ import (
 )
 
 func parseEventFilter(query url.Values) (store.EventFilter, error) {
+	if query.Has("ids") {
+		if len(query) != 1 || len(query["ids"]) != 1 || len(query.Get("ids")) > 37*store.MaxPageLimit-1 {
+			return store.EventFilter{}, store.ErrInvalidInput
+		}
+		ids := strings.Split(query.Get("ids"), ",")
+		seen := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			if !isValidUUIDParam(id) || seen[id] {
+				return store.EventFilter{}, store.ErrInvalidInput
+			}
+			seen[id] = true
+		}
+		return store.EventFilter{EventIDs: ids}, nil
+	}
 	filter := store.EventFilter{
 		Destination: query.Get("destination"),
 		Kind:        query.Get("filter"),

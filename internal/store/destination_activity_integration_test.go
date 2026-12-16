@@ -186,6 +186,16 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil || len(otherEvidence.Attempts) != 0 || otherEvidence.SampledAt.IsZero() {
 		t.Fatalf("other tenant incident evidence=%+v err=%v", otherEvidence, err)
 	}
+	batch := EventFilter{EventIDs: []string{ids["old"], ids["new"], "00000000-0000-4000-8000-000000000098"}}
+	rows, cursor, err = repo.ListFilteredEvents(ctx, tenantID, 3, nil, batch)
+	if err != nil || len(rows) != 2 || cursor != nil || rows[0].ID != ids["new"] || rows[1].ID != ids["old"] || len(rows[0].Deliveries) != 2 {
+		t.Fatalf("batch: %+v %v", rows, err)
+	}
+	rows, _, err = repo.ListFilteredEvents(ctx, "00000000-0000-4000-8000-000000000099", 3, nil, batch)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("other tenant batch: %+v %v", rows, err)
+	}
+
 	var deliveryID string
 	err = db.Pool.QueryRow(ctx, `UPDATE deliveries SET status='dead', terminal_reason='local_configuration'
         WHERE event_id=$1 AND status='pending' RETURNING id::text`, ids["waiting"]).Scan(&deliveryID)

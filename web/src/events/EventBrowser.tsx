@@ -330,9 +330,8 @@ function EventListView({
   );
 }
 
-// The list endpoint refreshes the newest window. Use existing detail reads for
-// displayed rows outside it, retaining only summaries and at most four active
-// requests. This keeps paging positions stable even after many new arrivals.
+// Read compact summaries in bounded batches. Preserve the last known status
+// and mark it stale if the request fails or an expected ID is absent.
 async function refreshDisplayedEvents(
   newest: EventListItemDto[],
   displayed: EventListItemDto[],
@@ -341,28 +340,21 @@ async function refreshDisplayedEvents(
   const items: EventListItemDto[] = [];
   const failedIds = new Set<string>();
   const newestIds = new Set(newest.map((event) => event.id));
-  const missing = displayed.filter((event) => !newestIds.has(event.id));
-  await Promise.all(Array.from({ length: Math.min(4, missing.length) }, async () => {
-    while (!signal.aborted) {
-      const event = missing.shift();
-      if (!event) return;
-      try {
-        const detail = await apiClient.getEvent(event.id, signal);
-        items.push({
-          ...event,
-          deliveries: detail.deliveries.map((delivery) => ({
-            id: delivery.id,
-            destination_code: delivery.destination_code,
-            status: delivery.status,
-            has_unconfirmed_attempts: delivery.has_unconfirmed_attempts,
-          })),
-        });
-      } catch {
-        failedIds.add(event.id);
+  const missing = displayed.filter((event) => !newestIds.has(event.id)).map((event) => event.id);
+  const batchSize = 100;
+  for (let start = 0; start < missing.length && !signal.aborted; start += batchSize) {
+    const ids = missing.slice(start, start + batchSize);
+    const outstanding = new Set(ids);
+    try {
+      const page = await apiClient.getEventSummaries(ids, signal);
+      for (const item of page.items) {
+        if (outstanding.delete(item.id)) items.push(item);
       }
+    } catch {
+      // Keep successful batches usable when a later request fails.
     }
-  }));
-  // All started reads have settled before the poll releases its request lock.
+    for (const id of outstanding) failedIds.add(id);
+  }
   return { items, failedIds };
 }
 

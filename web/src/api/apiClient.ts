@@ -56,6 +56,11 @@ export class ApiClient {
     return this.getJson(`/v1/events?${query.toString()}`, isEventList, signal);
   }
 
+  async getEventSummaries(ids: string[], signal: AbortSignal): Promise<EventListDto> {
+    const query = new URLSearchParams({ ids: ids.join(",") });
+    return this.getJson(`/v1/events?${query}`, isEventList, signal);
+  }
+
   async getEvent(eventId: string, signal?: AbortSignal): Promise<EventDetailDto> {
     return this.requestJson(`/v1/events/${encodeURIComponent(eventId)}`, isEventDetail, signal, { method: "GET" }, true);
   }

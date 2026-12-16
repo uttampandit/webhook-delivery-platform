@@ -180,7 +180,21 @@ func (r *QueryRepository) listEvents(ctx context.Context, tenantID string, limit
 	args := []any{tenantUUID, fetchLimit}
 	where := ""
 	query := r.pool.Query
-	if filter.Destination != "" {
+	if filter.EventIDs != nil {
+		if len(filter.EventIDs) == 0 || len(filter.EventIDs) > limit || cursor != nil || filter.Destination != "" {
+			return nil, nil, ErrInvalidInput
+		}
+		ids := make([]pgtype.UUID, len(filter.EventIDs))
+		for i, id := range filter.EventIDs {
+			parsed, err := parseCanonicalUUID(id)
+			if err != nil {
+				return nil, nil, ErrInvalidInput
+			}
+			ids[i] = parsed
+		}
+		args = append(args, ids)
+		where = " AND e.id = ANY($3::uuid[])"
+	} else if filter.Destination != "" {
 		// Keep filter membership and the displayed statuses on one snapshot.
 		tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 		if err != nil {

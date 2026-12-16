@@ -29,15 +29,8 @@ function listItem(id: string, status = "pending", uncertain = false): EventListI
   };
 }
 
-function detailFromItem(item: EventListItemDto): EventDetailDto {
-  return {
-    ...item, payload: {},
-    deliveries: item.deliveries.map((delivery) => ({
-      ...delivery, operation_id: delivery.id, cycle_no: 1, cycle_attempt_count: 1,
-      lifetime_attempt_count: 1, max_attempts: 5, next_attempt_at: null, lease_until: null,
-      confirmed_at: null, terminal_reason: null, attempts: [], replays: [],
-    })),
-  };
+function batchIds(path: string): string[] {
+  return new URLSearchParams(path.split("?")[1]).get("ids")?.split(",") ?? [];
 }
 
 function listPage(items: EventListItemDto[], nextCursor: string | null) {
@@ -166,8 +159,8 @@ describe("EventBrowser", () => {
     const updated = [listItem(idA), listItem(id9, "succeeded", true), listItem(id8)];
     const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
       const path = String(input);
-      if (path.startsWith("/v1/events/")) {
-        return Promise.resolve(new Response(JSON.stringify(detailFromItem(listItem(id7))), { status: 200 }));
+      if (path.includes("?ids=")) {
+        return Promise.resolve(new Response(JSON.stringify(listPage([listItem(id7)], null)), { status: 200 }));
       }
       if (path.includes("cursor=")) {
         return Promise.resolve(new Response(JSON.stringify(listPage([listItem(id7)], null)), { status: 200 }));
@@ -387,9 +380,8 @@ describe("EventBrowser", () => {
     const fetchMock = vi.fn((input: RequestInfo | URL) => {
       const path = String(input);
       let value: unknown;
-      if (path.startsWith("/v1/events/")) {
-        const id = path.slice("/v1/events/".length);
-        value = detailFromItem(listItem(id, "succeeded", true));
+      if (path.includes("?ids=")) {
+        value = listPage(batchIds(path).map((id) => listItem(id, "succeeded", true)), null);
       } else if (path.includes("cursor=")) {
         value = listPage([listItem(id7)], "older-next");
       } else {
@@ -415,16 +407,15 @@ describe("EventBrowser", () => {
     expect(fetchMock).toHaveBeenCalledWith("/v1/events?limit=20&cursor=older-next", expect.any(Object));
   });
 
-  it("keeps fresh data available when one older event detail fails", async () => {
+  it("keeps fresh data available when an older event is missing from a batch", async () => {
     let hasNewEvent = false;
     let failOlderDetail = true;
+    let failBatch = false;
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
       const path = String(input);
-      if (path === `/v1/events/${id9}` && failOlderDetail) {
-        return new Response("{}", { status: 503 });
-      }
-      const body = path.startsWith("/v1/events/")
-        ? detailFromItem(listItem(path.split("/").at(-1) ?? "", "succeeded"))
+      if (path.includes("?ids=") && failBatch) return new Response("{}", { status: 503 });
+      const body = path.includes("?ids=")
+        ? listPage(batchIds(path).filter(id => id !== id9 || !failOlderDetail).map(id => listItem(id, "succeeded")), null)
         : path.includes("cursor=")
           ? listPage([listItem(id7)], null)
           : hasNewEvent
@@ -444,6 +435,11 @@ describe("EventBrowser", () => {
     expect(screen.getByText("fulfillment: Acknowledged")).toBeTruthy();
 
     failOlderDetail = false;
+    failBatch = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+    expect(screen.getByText(/Some older delivery statuses could not be refreshed/)).toBeTruthy();
+    expect(screen.getByText("fulfillment: Acknowledged")).toBeTruthy();
+    failBatch = false;
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
     expect(screen.queryByText(/Some older delivery statuses could not be refreshed/)).toBeNull();
     expect(screen.getAllByText("fulfillment: Acknowledged")).toHaveLength(2);
@@ -475,17 +471,17 @@ describe("EventBrowser", () => {
   });
 
   it("bounds older-row refresh concurrency and cancels pending reads on unmount", async () => {
-    const olderIds = Array.from({ length: 6 }, (_, index) => `older-event-${index}`);
+    const olderIds = Array.from({ length: 101 }, (_, index) => `older-event-${index}`);
     const pending: { signal: AbortSignal; resolve: () => void }[] = [];
     let listRequests = 0;
     const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
       const path = String(input);
-      if (path.startsWith("/v1/events/")) {
-        const id = path.slice("/v1/events/".length);
+      if (path.includes("?ids=")) {
+        const ids = batchIds(path);
         return new Promise<Response>((resolve, reject) => {
           const signal = init?.signal as AbortSignal;
           signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
-          pending.push({ signal, resolve: () => resolve(new Response(JSON.stringify(detailFromItem(listItem(id, "succeeded"))), { status: 200 })) });
+          pending.push({ signal, resolve: () => resolve(new Response(JSON.stringify(listPage(ids.map(id => listItem(id, "succeeded")), null)), { status: 200 })) });
         });
       }
       listRequests += 1;
@@ -499,14 +495,17 @@ describe("EventBrowser", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Load older events" })); });
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
-    expect(pending).toHaveLength(4);
+    expect(pending).toHaveLength(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
     expect(listRequests).toBe(3);
-    expect(pending).toHaveLength(4);
-    await act(async () => { for (const request of pending.slice(0, 4)) request.resolve(); });
-    expect(pending).toHaveLength(6);
+    expect(pending).toHaveLength(1);
+    await act(async () => { for (const request of pending.slice(0, 1)) request.resolve(); });
+    expect(pending).toHaveLength(2);
+    const batches = fetchMock.mock.calls.map(([path]) => batchIds(String(path))).filter(ids => ids.length);
+    expect(batches).toEqual([olderIds.slice(0, 100), olderIds.slice(100)]);
+    expect(fetchMock.mock.calls.some(([path]) => String(path).startsWith("/v1/events/"))).toBe(false);
     unmount();
-    expect(pending.slice(4).every((request) => request.signal.aborted)).toBe(true);
+    expect(pending.slice(1).every((request) => request.signal.aborted)).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(vi.getTimerCount()).toBe(0);
   });
