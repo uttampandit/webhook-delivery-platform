@@ -11,6 +11,7 @@ import type {
 } from "../api/dto";
 import { useVisiblePolling } from "../api/useVisiblePolling";
 import { type EventFilter, filterLabel } from "./eventFilter";
+import { ReceiverEvidence } from "./ReceiverEvidence";
 import { CreateEvent } from "./CreateEvent";
 import { type PendingReplays, ReplayAction } from "./ReplayAction";
 
@@ -578,6 +579,7 @@ function DeliveryHistory({
           <p className="terminal-reason">Terminal reason: <code>{delivery.terminal_reason}</code></p>
         ) : null}
       </header>
+      <ReceiverEvidence evidence={delivery.receiver_evidence} destination={delivery.destination_code} />
       <ReplayAction delivery={delivery} onConflict={onReplayConflict} pendingReplays={pendingReplays} />
       <dl className="delivery-facts">
         <div><dt>Operation ID</dt><dd><code>{delivery.operation_id}</code></dd></div>

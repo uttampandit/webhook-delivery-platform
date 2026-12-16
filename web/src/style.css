@@ -1327,3 +1327,26 @@ h3 {
   flex: 1;
   padding-left: 0.7rem;
 }
+
+.receiver-evidence {
+  margin: 1rem 0;
+  padding: 0.9rem;
+  border: 1px solid #d3e0d7;
+  border-radius: 0.65rem;
+  background: #f4f8f6;
+}
+
+.receiver-evidence h6 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.receiver-evidence p {
+  margin: 0.45rem 0 0;
+  font-size: 0.875rem;
+}
+
+.receiver-evidence .delivery-facts {
+  margin: 0.8rem 0 0;
+  font-weight: 700;
+}

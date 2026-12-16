@@ -311,10 +311,17 @@ function isEventDetail(value: unknown): value is EventDetailDto {
   );
 }
 
+function isReceiverEvidence(value: unknown): boolean {
+  return value == null || (isRecord(value) && isCount(value.requests) && value.requests > 0 &&
+    isCount(value.effects) && isCount(value.duplicates_suppressed) && isCount(value.rejected) &&
+    typeof value.dedupe_enabled === "boolean");
+}
+
 function isDeliveryDetail(value: unknown): boolean {
   return (
     isRecord(value) &&
     isDeliveryListItem(value) &&
+    isReceiverEvidence(value.receiver_evidence) &&
     typeof value.operation_id === "string" &&
     typeof value.cycle_no === "number" &&
     typeof value.cycle_attempt_count === "number" &&

@@ -61,21 +61,22 @@ type replayDTO struct {
 
 // eventDetailDeliveryDTO is the full delivery shape in the detail response.
 type eventDetailDeliveryDTO struct {
-	ID                     string       `json:"id"`
-	OperationID            string       `json:"operation_id"`
-	DestinationCode        string       `json:"destination_code"`
-	Status                 string       `json:"status"`
-	CycleNo                int          `json:"cycle_no"`
-	CycleAttemptCount      int          `json:"cycle_attempt_count"`
-	LifetimeAttemptCount   int          `json:"lifetime_attempt_count"`
-	MaxAttempts            int          `json:"max_attempts"`
-	NextAttemptAt          *time.Time   `json:"next_attempt_at"`
-	LeaseUntil             *time.Time   `json:"lease_until"`
-	ConfirmedAt            *time.Time   `json:"confirmed_at"`
-	TerminalReason         *string      `json:"terminal_reason"`
-	HasUnconfirmedAttempts bool         `json:"has_unconfirmed_attempts"`
-	Attempts               []attemptDTO `json:"attempts"`
-	Replays                []replayDTO  `json:"replays"`
+	ReceiverEvidence       *store.ReceiverEvidence `json:"receiver_evidence"`
+	ID                     string                  `json:"id"`
+	OperationID            string                  `json:"operation_id"`
+	DestinationCode        string                  `json:"destination_code"`
+	Status                 string                  `json:"status"`
+	CycleNo                int                     `json:"cycle_no"`
+	CycleAttemptCount      int                     `json:"cycle_attempt_count"`
+	LifetimeAttemptCount   int                     `json:"lifetime_attempt_count"`
+	MaxAttempts            int                     `json:"max_attempts"`
+	NextAttemptAt          *time.Time              `json:"next_attempt_at"`
+	LeaseUntil             *time.Time              `json:"lease_until"`
+	ConfirmedAt            *time.Time              `json:"confirmed_at"`
+	TerminalReason         *string                 `json:"terminal_reason"`
+	HasUnconfirmedAttempts bool                    `json:"has_unconfirmed_attempts"`
+	Attempts               []attemptDTO            `json:"attempts"`
+	Replays                []replayDTO             `json:"replays"`
 }
 
 // eventDetailResponse is the full event detail response body.
@@ -267,6 +268,7 @@ func (server *Server) getEvent(w http.ResponseWriter, r *http.Request) {
 		deliveries = append(deliveries, eventDetailDeliveryDTO{
 			ID:                     d.ID,
 			OperationID:            d.OperationID,
+			ReceiverEvidence:       d.ReceiverEvidence,
 			DestinationCode:        d.DestinationCode,
 			Status:                 d.Status,
 			CycleNo:                d.CycleNo,

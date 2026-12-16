@@ -86,7 +86,16 @@ export type ReplayDto = {
   created_at: string;
 };
 
+export type ReceiverEvidenceDto = {
+  requests: number;
+  effects: number;
+  duplicates_suppressed: number;
+  rejected: number;
+  dedupe_enabled: boolean;
+};
+
 export type EventDeliveryDetailDto = DeliveryListDto & {
+  receiver_evidence?: ReceiverEvidenceDto | null;
   operation_id: string;
   cycle_no: number;
   cycle_attempt_count: number;

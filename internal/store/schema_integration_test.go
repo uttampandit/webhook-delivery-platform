@@ -42,6 +42,11 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	if version != 1 || name != "001_initial.sql" || len(checksum) != 64 {
 		t.Fatalf("initial migration metadata = (%d, %q, %q); want version 1, 001_initial.sql, 64-character SHA-256", version, name, checksum)
 	}
+	var evidenceChecksum string
+	var evidenceApplied time.Time
+	if err := database.Pool.QueryRow(ctx, `SELECT sha256, applied_at FROM schema_migrations WHERE version=2 AND name='002_receiver_evidence.sql'`).Scan(&evidenceChecksum, &evidenceApplied); err != nil || len(evidenceChecksum) != 64 {
+		t.Fatalf("receiver migration metadata: %v", err)
+	}
 	if err := Apply(ctx, database.Pool, migrationDir); err != nil {
 		t.Fatal("repeat initial schema migration:", err)
 	}
@@ -49,12 +54,18 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	var afterChecksum string
 	var afterAppliedAt time.Time
 	if err := database.Pool.QueryRow(ctx, `
-		SELECT count(*), min(sha256), min(applied_at) FROM schema_migrations`).
+		SELECT count(*), min(sha256), min(applied_at) FROM schema_migrations WHERE version=1`).
 		Scan(&afterCount, &afterChecksum, &afterAppliedAt); err != nil {
 		t.Fatal("read migration metadata after repeat:", err)
 	}
 	if afterCount != 1 || afterChecksum != checksum || !afterAppliedAt.Equal(appliedAt) {
 		t.Fatalf("repeat migration changed metadata: count=%d checksum=%q applied_at=%s", afterCount, afterChecksum, afterAppliedAt)
+	}
+
+	var unchanged bool
+	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=2 AND count(*) FILTER (WHERE version=2 AND sha256=$1 AND applied_at=$2)=1
+        AND to_regclass('demo_requests_operation_idx') IS NOT NULL AND to_regclass('demo_effects_operation_idx') IS NOT NULL FROM schema_migrations`, evidenceChecksum, evidenceApplied).Scan(&unchanged); err != nil || !unchanged {
+		t.Fatalf("receiver migration changed or missing indexes: %v", err)
 	}
 
 	fixtures, err := testutil.SeedSchemaFixtures(ctx, database.Pool)

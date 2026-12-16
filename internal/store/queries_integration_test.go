@@ -339,4 +339,67 @@ func TestQueryRepositoryPostgreSQL(t *testing.T) {
 			}
 		}
 	})
+
+	t.Run("receiver evidence follows committed requests and effects per operation", func(t *testing.T) {
+		for _, tc := range []struct {
+			scenario, mode string
+			dedupe         bool
+			want           ReceiverEvidence
+		}{
+			{"protected", "commit_drop_once", true, ReceiverEvidence{Requests: 2, Effects: 1, Duplicates: 1, DedupeEnabled: true}},
+			{"unprotected", "commit_drop_once", false, ReceiverEvidence{Requests: 2, Effects: 2}},
+			{"outage", "http_503", true, ReceiverEvidence{Requests: 2, Rejected: 2, DedupeEnabled: true}},
+		} {
+			raw := strings.Replace(string(eventRequestBody(destinations[0].ID)), `"quantity":1`, `"quantity":1,"scenario_id":"`+tc.scenario+`"`, 1)
+			req, err := ValidateEventRequest([]byte(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			event, err := eventRepo.AcceptEvent(ctx, tenantID, "receiver-evidence-"+tc.scenario, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire []byte
+			if err := database.Pool.QueryRow(ctx, "SELECT wire_body FROM events WHERE id=$1", event.EventID).Scan(&wire); err != nil {
+				t.Fatal(err)
+			}
+			envelope, err := ValidateDemoEnvelope(wire)
+			if err != nil {
+				t.Fatal(err)
+			}
+			receiver := NewDemoRepository(database.Pool, destinations[0].Code)
+			if _, err := receiver.CreateScenario(ctx, tc.scenario, tc.mode, tc.dedupe); err != nil {
+				t.Fatal(err)
+			}
+			other := NewDemoRepository(database.Pool, destinations[1].Code)
+			if _, err := other.CreateScenario(ctx, tc.scenario, "normal", true); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := other.Apply(ctx, event.DeliveryIDs[0], envelope); err != nil {
+				t.Fatal(err)
+			}
+			read := func() *ReceiverEvidence {
+				t.Helper()
+				detail, err := queryRepo.GetEvent(ctx, tenantID, event.EventID)
+				if err != nil || len(detail.Deliveries) != 1 {
+					t.Fatalf("detail: %v", err)
+				}
+				return detail.Deliveries[0].ReceiverEvidence
+			}
+			if got := read(); got != nil {
+				t.Fatalf("leaked unrelated operation or receiver: %+v", got)
+			}
+			for i := 0; i < 2; i++ {
+				if _, err := receiver.Apply(ctx, event.DeliveryIDs[0], envelope); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := receiver.Apply(ctx, accepted1.DeliveryIDs[0], envelope); err != nil {
+				t.Fatal(err)
+			}
+			if got := read(); got == nil || *got != tc.want {
+				t.Fatalf("%s got %+v want %+v", tc.scenario, got, tc.want)
+			}
+		}
+	})
 }

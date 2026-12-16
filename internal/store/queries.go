@@ -107,8 +107,18 @@ type ReplayDetail struct {
 	CreatedAt time.Time
 }
 
+// ReceiverEvidence describes only persisted records of the local synthetic receiver.
+type ReceiverEvidence struct {
+	Requests      int64 `json:"requests"`
+	Effects       int64 `json:"effects"`
+	Duplicates    int64 `json:"duplicates_suppressed"`
+	Rejected      int64 `json:"rejected"`
+	DedupeEnabled bool  `json:"dedupe_enabled"`
+}
+
 // DeliveryDetail is the full delivery view returned on the event detail page.
 type DeliveryDetail struct {
+	ReceiverEvidence       *ReceiverEvidence
 	ID                     string
 	OperationID            string // same value as ID per spec
 	DestinationCode        string
@@ -396,7 +406,14 @@ func (r *QueryRepository) GetEvent(ctx context.Context, tenantID, eventID string
 		return EventDetail{}, ErrStoreUnavailable
 	}
 
-	// Fetch deliveries (tenant-scoped).
+	// Match the exact envelope accepted by the synthetic receiver. Unrecognized
+	// payloads and missing request records must not imply zero business effects.
+	var scenario string
+	if envelope, err := ValidateDemoEnvelope(wireBody); err == nil {
+		scenario = envelope.ScenarioID()
+	}
+
+	// Fetch deliveries and receiver counts in the same read-only snapshot.
 	deliveryRows, err := tx.Query(ctx, `
 		SELECT
 			d.id::text,
@@ -410,6 +427,9 @@ func (r *QueryRepository) GetEvent(ctx context.Context, tenantID, eventID string
 			CASE WHEN d.status = 'in_flight' THEN d.lease_until ELSE NULL END,
 			d.confirmed_at,
 			d.terminal_reason,
+			s.dedupe_enabled, r.requests, r.duplicates, r.rejected,
+			(SELECT count(*) FROM demo_effects x WHERE x.operation_id=d.id
+				AND x.receiver_code=dest.code AND x.scenario_id=s.scenario_id),
 			EXISTS (
 				SELECT 1 FROM attempts a
 				WHERE a.delivery_id = d.id
@@ -417,15 +437,24 @@ func (r *QueryRepository) GetEvent(ctx context.Context, tenantID, eventID string
 			) AS has_unconfirmed_attempts
 		FROM deliveries d
 		JOIN destinations dest ON dest.id = d.destination_id AND dest.tenant_id = d.tenant_id
+		LEFT JOIN demo_scenarios s ON s.receiver_code=dest.code AND s.scenario_id=$3
+		CROSS JOIN LATERAL (
+			SELECT count(*) AS requests,
+				count(*) FILTER (WHERE NOT business_effect_added AND planned_outcome IN ('acknowledge','drop')) AS duplicates,
+				count(*) FILTER (WHERE planned_outcome IN ('reject_503','reject_429','conflict')) AS rejected
+			FROM demo_requests q
+			WHERE q.operation_id=d.id AND q.receiver_code=dest.code AND q.scenario_id=s.scenario_id
+		) r
 		WHERE d.tenant_id = $1 AND d.event_id = $2
 		ORDER BY d.destination_id`,
-		tenantUUID, eventUUID)
+		tenantUUID, eventUUID, scenario)
 	if err != nil {
 		return EventDetail{}, ErrStoreUnavailable
 	}
 	defer deliveryRows.Close()
 
 	type rawDelivery struct {
+		evidence               *ReceiverEvidence
 		id                     string
 		code                   string
 		status                 string
@@ -446,13 +475,21 @@ func (r *QueryRepository) GetEvent(ctx context.Context, tenantID, eventID string
 
 	for deliveryRows.Next() {
 		var dr rawDelivery
+		var enabled *bool
+		var evidence ReceiverEvidence
 		if err := deliveryRows.Scan(
 			&dr.id, &dr.code, &dr.status,
 			&dr.cycleNo, &dr.cycleAttemptCount, &dr.lifetimeAttemptCount, &dr.maxAttempts,
 			&dr.nextAttemptAt, &dr.leaseUntil, &dr.confirmedAt, &dr.terminalReason,
+			&enabled, &evidence.Requests, &evidence.Duplicates, &evidence.Rejected, &evidence.Effects,
 			&dr.hasUnconfirmedAttempts,
 		); err != nil {
 			return EventDetail{}, ErrStoreUnavailable
+		}
+		// Inconsistent records are not evidence of a zero-effect delivery.
+		if enabled != nil && evidence.Requests > 0 && evidence.Requests == evidence.Effects+evidence.Duplicates+evidence.Rejected {
+			evidence.DedupeEnabled = *enabled
+			dr.evidence = &evidence
 		}
 		delivIDIndex[dr.id] = len(rawDeliveries)
 		rawDeliveries = append(rawDeliveries, dr)
@@ -547,6 +584,7 @@ func (r *QueryRepository) GetEvent(ctx context.Context, tenantID, eventID string
 		dd := DeliveryDetail{
 			ID:                     dr.id,
 			OperationID:            dr.id,
+			ReceiverEvidence:       dr.evidence,
 			DestinationCode:        dr.code,
 			Status:                 dr.status,
 			CycleNo:                dr.cycleNo,
