@@ -6,7 +6,7 @@ import { DestinationActivity } from "./DestinationActivity";
 
 const timestamp = "2026-12-09T09:00:00Z";
 const empty: DestinationActivityDto = {
-  code: "fulfillment", failures: [], backlog: 0, oldest_backlog_ms: null, exhausted: 0,
+  code: "fulfillment", failures: [], backlog: 0, oldest_backlog_ms: null, exhausted: 0, stopped: 0, permanent_http: 0, local_configuration: 0,
   acknowledged: 0, ack_latency_p95_ms: null, last_acknowledged_at: null,
 };
 const acknowledged = {
@@ -26,7 +26,7 @@ it("shows the outage, preserves the last reading on error, and shows recovery af
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   vi.spyOn(apiClient, "getDestinationActivity")
     .mockResolvedValueOnce(snapshot(
-      { ...empty, backlog: 8, oldest_backlog_ms: 9_000, exhausted: 1 },
+      { ...empty, backlog: 8, oldest_backlog_ms: 9_000, exhausted: 1, stopped: 1 },
       { ...empty, ...acknowledged, code: "notification" },
     ))
     .mockRejectedValueOnce(new Error("unavailable"))
@@ -114,4 +114,23 @@ it("shares a custom range with the report and failure links and clears stale res
   fireEvent.click(screen.getByRole("button", { name: "1 hr" }));
   expect(screen.queryByText("What happened")).toBeNull();
   expect(await screen.findByText(/last 60 minutes/)).toBeTruthy();
+});
+
+it("keeps stopped deliveries visible alongside successes even outside the failure window", async () => {
+  vi.spyOn(apiClient, "getDestinationActivity").mockResolvedValue(snapshot({
+    ...empty, ...acknowledged, stopped: 3, permanent_http: 2, local_configuration: 1,
+  }));
+  const select = vi.fn();
+  render(<DestinationActivity onFilter={select} />);
+  await screen.findByText("Needs attention");
+  expect(screen.queryByText("Queue clear")).toBeNull();
+  for (const [label, kind] of [
+    ["stopped deliveries (3)", "stopped"],
+    ["permanent HTTP errors (2)", "permanent_http"],
+    ["configuration failures (1)", "local_configuration"],
+    ["exhausted deliveries (0)", "exhausted"],
+  ]) {
+    fireEvent.click(screen.getByRole("button", { name: `View fulfillment ${label}` }));
+    expect(select).toHaveBeenLastCalledWith({ destination: "fulfillment", kind });
+  }
 });

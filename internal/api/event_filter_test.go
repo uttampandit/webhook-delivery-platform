@@ -11,6 +11,12 @@ func TestParseEventFilter(t *testing.T) {
 		valid bool
 	}{
 		{"limit=20", true},
+		{"destination=fulfillment&filter=stopped", true},
+		{"destination=notification&filter=permanent_http", true},
+		{"destination=notification&filter=local_configuration", true},
+		{"destination=notification&filter=stopped&minutes=1", false},
+		{"destination=notification&filter=stopped&cause=http_400", false},
+		{"destination=notification&filter=unknown", false},
 		{"destination=notification&filter=backlog", true},
 		{"destination=fulfillment&filter=exhausted", true},
 		{"destination=fulfillment&filter=failure&cause=http_503&sampled_at=2026-12-09T09:00:00.123456Z", true},

@@ -17,6 +17,7 @@ function localTime(value: string): string {
 }
 
 function destinationStatus(item: DestinationActivityDto) {
+  if (item.stopped > item.exhausted) return { tone: "exhausted", label: "Needs attention" };
   if (item.exhausted > 0) return { tone: "exhausted", label: "Retries exhausted" };
   if (item.backlog > 0) return { tone: "pending", label: "Work pending" };
   if (item.acknowledged > 0) return { tone: "clear", label: "Queue clear" };
@@ -32,7 +33,7 @@ function DestinationActivityCard({
   minutes: number;
   onFilter: (filter: EventFilter) => void;
 }) {
-  function filterButton(kind: "backlog" | "exhausted", count: number, label: string) {
+  function filterButton(kind: Exclude<EventFilter["kind"], "failure">, count: number, label: string) {
     return (
       <button
         aria-label={`View ${item.code} ${label} (${count})`}
@@ -52,8 +53,19 @@ function DestinationActivityCard({
       <dl className="activity-summary">
         <div className="activity-backlog"><dt>Backlog</dt><dd>{filterButton("backlog", item.backlog, "backlog")}</dd></div>
         <div><dt>Oldest in backlog</dt><dd>{item.oldest_backlog_ms === null ? "—" : duration(item.oldest_backlog_ms)}</dd></div>
-        <div><dt>Exhausted deliveries</dt><dd>{filterButton("exhausted", item.exhausted, "exhausted deliveries")}</dd></div>
+        <div><dt>Stopped deliveries</dt><dd>{filterButton("stopped", item.stopped, "stopped deliveries")}</dd></div>
       </dl>
+      {item.stopped > 0 && (
+        <div className="stopped-inbox">
+          <h5>Currently stopped</h5>
+          <p>Automatic attempts have stopped. Open a count to review the affected events before replaying.</p>
+          <dl>
+            <div><dt>Exhausted retries</dt><dd>{filterButton("exhausted", item.exhausted, "exhausted deliveries")}</dd></div>
+            <div><dt>Permanent HTTP errors</dt><dd>{filterButton("permanent_http", item.permanent_http, "permanent HTTP errors")}</dd></div>
+            <div><dt>Configuration failures</dt><dd>{filterButton("local_configuration", item.local_configuration, "configuration failures")}</dd></div>
+          </dl>
+        </div>
+      )}
       <dl className="activity-acknowledgments">
         <div><dt>Acknowledged</dt><dd>{item.acknowledged}</dd></div>
         <div><dt>p95 acknowledgment latency</dt><dd>{item.ack_latency_p95_ms === null ? "—" : duration(item.ack_latency_p95_ms)}</dd></div>

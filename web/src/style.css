@@ -845,6 +845,26 @@ h3 {
   font-weight: 650;
 }
 
+.stopped-inbox {
+  padding: 0.8rem;
+  border-radius: 0.6rem;
+  background: var(--activity-tint);
+  color: var(--activity-tone);
+  font-size: 0.875rem;
+}
+
+.stopped-inbox h5, .stopped-inbox dl {
+  margin: 0;
+  font-size: inherit;
+}
+
+.stopped-inbox dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
 .activity-summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -1,5 +1,5 @@
 export type EventFilter =
-  | { destination: string; kind: "backlog" | "exhausted" }
+  | { destination: string; kind: "backlog" | "exhausted" | "stopped" | "permanent_http" | "local_configuration" }
   | { destination: string; kind: "failure"; cause: string; sampledAt: string; minutes?: number };
 
 export function failureLabel(cause: string): string {
@@ -16,6 +16,9 @@ export function failureLabel(cause: string): string {
 export function filterLabel(filter: EventFilter): string {
   switch (filter.kind) {
     case "backlog": return `${filter.destination} · Backlog`;
+    case "stopped": return `${filter.destination} · Stopped deliveries`;
+    case "permanent_http": return `${filter.destination} · Permanent HTTP errors`;
+    case "local_configuration": return `${filter.destination} · Configuration failures`;
     case "exhausted": return `${filter.destination} · Exhausted retries`;
     case "failure": return `${filter.destination} · ${failureLabel(filter.cause)}`;
   }

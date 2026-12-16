@@ -203,6 +203,9 @@ func (r *QueryRepository) listEvents(ctx context.Context, tenantID string, limit
 				WHERE d.tenant_id = e.tenant_id AND d.event_id = e.id AND dest.code = $3
 					AND CASE $4::text
 						WHEN 'backlog' THEN d.status IN ('pending', 'in_flight')
+						WHEN 'stopped' THEN d.status = 'dead'
+						WHEN 'permanent_http' THEN d.status = 'dead' AND d.terminal_reason = 'permanent_http'
+						WHEN 'local_configuration' THEN d.status = 'dead' AND d.terminal_reason = 'local_configuration'
 						WHEN 'exhausted' THEN d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted'
 						WHEN 'failure' THEN EXISTS (
 							SELECT 1 FROM attempts a WHERE a.delivery_id = d.id

@@ -21,6 +21,9 @@ export type DestinationActivityDto = {
   failures: { cause: string; count: number; last_at: string }[];
   backlog: number;
   oldest_backlog_ms: number | null;
+  stopped: number;
+  permanent_http: number;
+  local_configuration: number;
   exhausted: number;
   acknowledged: number;
   ack_latency_p95_ms: number | null;

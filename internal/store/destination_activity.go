@@ -23,6 +23,9 @@ type DestinationActivity struct {
 	Code               string               `json:"code"`
 	Backlog            int64                `json:"backlog"`
 	OldestBacklogMs    *int64               `json:"oldest_backlog_ms"`
+	Stopped            int64                `json:"stopped"`
+	PermanentHTTP      int64                `json:"permanent_http"`
+	LocalConfiguration int64                `json:"local_configuration"`
 	Exhausted          int64                `json:"exhausted"`
 	Acknowledged       int64                `json:"acknowledged"`
 	AckLatencyP95Ms    *int64               `json:"ack_latency_p95_ms"`
@@ -53,6 +56,9 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 			count(*) FILTER (WHERE d.status IN ('pending', 'in_flight')),
 			max(GREATEST(0, EXTRACT(epoch FROM clock.sampled_at - d.created_at) * 1000)::bigint)
 				FILTER (WHERE d.status IN ('pending', 'in_flight')),
+			count(*) FILTER (WHERE d.status = 'dead'),
+			count(*) FILTER (WHERE d.terminal_reason = 'permanent_http'),
+			count(*) FILTER (WHERE d.terminal_reason = 'local_configuration'),
 			count(*) FILTER (WHERE d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted'),
 			count(d.confirmed_at),
 			percentile_disc(0.95) WITHIN GROUP (
@@ -69,8 +75,7 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 		FROM clock
 		LEFT JOIN destinations target ON target.tenant_id = $1
 		LEFT JOIN deliveries d ON d.tenant_id = target.tenant_id AND d.destination_id = target.id AND (
-			d.status IN ('pending', 'in_flight') OR
-			(d.status = 'dead' AND d.terminal_reason = 'attempts_exhausted') OR
+			d.status IN ('pending', 'in_flight', 'dead') OR
 			(d.confirmed_at > clock.sampled_at - make_interval(secs => $2::int) AND d.confirmed_at <= clock.sampled_at)
 		)
 		GROUP BY clock.sampled_at, target.id, target.code
@@ -82,7 +87,7 @@ func (repository *APIReadRepository) ReadDestinationActivity(ctx context.Context
 	for rows.Next() {
 		var code *string
 		var item DestinationActivity
-		if err = rows.Scan(&result.SampledAt, &code, &item.Backlog, &item.OldestBacklogMs, &item.Exhausted,
+		if err = rows.Scan(&result.SampledAt, &code, &item.Backlog, &item.OldestBacklogMs, &item.Stopped, &item.PermanentHTTP, &item.LocalConfiguration, &item.Exhausted,
 			&item.Acknowledged, &item.AckLatencyP95Ms, &item.LastAcknowledgedAt, &item.Failures); err != nil {
 			return DestinationActivitySnapshot{}, ErrStoreUnavailable
 		}

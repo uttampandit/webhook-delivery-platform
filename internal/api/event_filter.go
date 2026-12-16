@@ -34,7 +34,7 @@ func parseEventFilter(query url.Values) (store.EventFilter, error) {
 		return store.EventFilter{}, store.ErrInvalidInput
 	}
 	switch filter.Kind {
-	case "backlog", "exhausted":
+	case "backlog", "exhausted", "stopped", "permanent_http", "local_configuration":
 		if filter.Cause == "" && !query.Has("sampled_at") {
 			return filter, nil
 		}

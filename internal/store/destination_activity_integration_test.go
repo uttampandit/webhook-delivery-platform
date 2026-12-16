@@ -109,7 +109,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 		t.Fatalf("current snapshot=%+v err=%v", current, err)
 	}
 	fulfillment, notification := current.Items[0], current.Items[1]
-	if fulfillment.Code != "fulfillment" || fulfillment.Backlog != 1 || fulfillment.Exhausted != 1 ||
+	if fulfillment.Code != "fulfillment" || fulfillment.Backlog != 1 || fulfillment.Exhausted != 1 || fulfillment.Stopped != 2 || fulfillment.PermanentHTTP != 1 ||
 		fulfillment.OldestBacklogMs == nil || *fulfillment.OldestBacklogMs < 120_000 || fulfillment.AckLatencyP95Ms != nil {
 		t.Fatalf("fulfillment activity=%+v", fulfillment)
 	}
@@ -186,6 +186,43 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil || len(otherEvidence.Attempts) != 0 || otherEvidence.SampledAt.IsZero() {
 		t.Fatalf("other tenant incident evidence=%+v err=%v", otherEvidence, err)
 	}
+	var deliveryID string
+	err = db.Pool.QueryRow(ctx, `UPDATE deliveries SET status='dead', terminal_reason='local_configuration'
+        WHERE event_id=$1 AND status='pending' RETURNING id::text`, ids["waiting"]).Scan(&deliveryID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kind, expected := range map[string]string{"local_configuration": ids["waiting"], "permanent_http": ids["old"], "exhausted": ids["new"]} {
+		rows, _, err := repo.ListFilteredEvents(ctx, tenantID, 20, nil, EventFilter{Destination: "fulfillment", Kind: kind})
+		if err != nil || len(rows) != 1 || rows[0].ID != expected {
+			t.Fatalf("%s: %+v %v", kind, rows, err)
+		}
+	}
+	stopped := EventFilter{Destination: "fulfillment", Kind: "stopped"}
+	rows, cursor, err = repo.ListFilteredEvents(ctx, tenantID, 2, nil, stopped)
+	if err != nil || len(rows) != 2 || cursor == nil {
+		t.Fatalf("stopped first page: %+v %v", rows, err)
+	}
+	rows, cursor, err = repo.ListFilteredEvents(ctx, tenantID, 2, cursor, stopped)
+	if err != nil || len(rows) != 1 || rows[0].ID != ids["old"] || cursor != nil {
+		t.Fatalf("stopped page two: %+v %v", rows, err)
+	}
+	activity, err := repo.ReadDestinationActivity(ctx, tenantID, 60)
+	if err != nil || len(activity.Items) != 2 || activity.Items[0].Stopped != 3 || activity.Items[0].LocalConfiguration != 1 || activity.Items[1].Stopped != 0 {
+		t.Fatalf("before replay: %+v %v", activity, err)
+	}
+	if _, err := NewReplayRepository(db.Pool).Replay(ctx, tenantID, deliveryID, "inbox-replay", "local-operator", 1); err != nil {
+		t.Fatal(err)
+	}
+	activity, err = repo.ReadDestinationActivity(ctx, tenantID, 60)
+	if err != nil || len(activity.Items) != 2 || activity.Items[0].Stopped != 2 || activity.Items[0].LocalConfiguration != 0 || activity.Items[0].Backlog != 1 {
+		t.Fatalf("after replay: %+v %v", activity, err)
+	}
+	rows, _, err = repo.ListFilteredEvents(ctx, tenantID, 20, nil, stopped)
+	if err != nil || len(rows) != 2 || rows[0].ID != ids["new"] || rows[1].ID != ids["old"] {
+		t.Fatalf("after replay: %+v %v", rows, err)
+	}
+
 }
 
 func intPointer(value int) *int { return &value }
