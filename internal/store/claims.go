@@ -14,15 +14,20 @@ const MaxClaimSlots = 32 // Same bound as configured worker concurrency.
 
 // A statement-stable DB cutoff lets PostgreSQL bound the due index scan.
 // Lease timestamps still come from the clock after candidate rows are locked.
-const selectDueDeliveries = `
+const duePredicate = `
 	SELECT id::text
 	FROM deliveries
 	WHERE status = 'pending'
 	  AND next_attempt_at <= statement_timestamp()
-	  AND cycle_attempt_count < max_attempts
+	  AND cycle_attempt_count < max_attempts`
+
+const dueOrder = `
 	ORDER BY next_attempt_at, id
 	LIMIT $1
 	FOR UPDATE SKIP LOCKED`
+
+const selectDueDeliveries = duePredicate + dueOrder
+const selectDestinationDue = duePredicate + " AND destination_id = $2" + dueOrder
 
 var (
 	ErrClaimUnavailable   = errors.New("claim store unavailable")
@@ -41,11 +46,33 @@ func NewClaimRepository(pool *pgxpool.Pool, lease, timeout time.Duration) (*Clai
 	return &ClaimRepository{pool, lease, timeout}, nil
 }
 
+// ForDestination shares the pool and claim protocol, restricting only which
+// rows are eligible for a reserved slot.
+func (r *ClaimRepository) ForDestination(id string) delivery.Claimer {
+	return destinationClaims{r, id}
+}
+
+type destinationClaims struct {
+	repo *ClaimRepository
+	id   string
+}
+
+func (c destinationClaims) ClaimDue(ctx context.Context, freeSlots int) ([]delivery.ClaimedDelivery, error) {
+	if !isCanonicalUUID(c.id) {
+		return nil, ErrInvalidInput
+	}
+	return c.repo.claimDue(ctx, freeSlots, c.id)
+}
+
 // ClaimDue consumes only currently free slots. On any error it returns no send
 // data, including commit uncertainty or failure loading data after commitment.
 // Such leases, if committed, are left for recovery rather than risking a send
 // from an unconfirmed claim. No HTTP work occurs in this repository.
 func (r *ClaimRepository) ClaimDue(ctx context.Context, freeSlots int) ([]delivery.ClaimedDelivery, error) {
+	return r.claimDue(ctx, freeSlots, "")
+}
+
+func (r *ClaimRepository) claimDue(ctx context.Context, freeSlots int, destination string) ([]delivery.ClaimedDelivery, error) {
 	if freeSlots < 0 || freeSlots > MaxClaimSlots {
 		return nil, ErrInvalidInput
 	}
@@ -61,7 +88,12 @@ func (r *ClaimRepository) ClaimDue(ctx context.Context, freeSlots int) ([]delive
 	}
 	defer tx.Rollback(ctx)
 	// Lock only deliveries, never the event rows used later for send data.
-	rows, err := tx.Query(ctx, selectDueDeliveries, freeSlots)
+	query, args := selectDueDeliveries, []any{freeSlots}
+	if destination != "" {
+		query = selectDestinationDue
+		args = append(args, destination)
+	}
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return nil, ErrClaimUnavailable
 	}

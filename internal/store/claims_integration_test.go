@@ -430,3 +430,39 @@ func TestClaimDuePostgreSQL(t *testing.T) {
 		}
 	})
 }
+
+func TestReservedClaimsRespectDestinationAndLocks(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, repo, ids := claimFixture(t, ctx, 3)
+	var destination string
+	if err := pool.QueryRow(ctx, "SELECT destination_id::text FROM deliveries WHERE id=$1", ids[0]).Scan(&destination); err != nil {
+		t.Fatal(err)
+	}
+	other := config.FulfillmentDestination
+	if destination == other {
+		other = config.NotificationDestination
+	}
+	if got, err := repo.ForDestination(other).ClaimDue(ctx, 1); err != nil || len(got) != 0 {
+		t.Fatalf("reserved slot took another destination: %+v %v", got, err)
+	}
+	if got, err := repo.ForDestination("").ClaimDue(ctx, 1); !errors.Is(err, ErrInvalidInput) || len(got) != 0 {
+		t.Fatal("invalid destination fell back to shared claims")
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT id FROM deliveries WHERE id=$1 FOR UPDATE", ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.ForDestination(destination).ClaimDue(ctx, 1)
+	if err != nil || len(got) != 1 || got[0].DeliveryID != ids[1] {
+		t.Fatalf("reserved lock skipping or order: %+v %v", got, err)
+	}
+	remaining := mustClaim(t, ctx, repo, 3)
+	if len(remaining) != 1 || remaining[0].DeliveryID != ids[2] {
+		t.Fatal("shared worker reclaimed a locked or reserved operation")
+	}
+}

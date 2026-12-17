@@ -56,11 +56,12 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 		slots := w.options.Concurrency - active
 		claims, err := w.claims.ClaimDue(ctx, slots)
-		if err != nil {
-			slog.ErrorContext(ctx, "worker claim failed", "error_code", "claim_failed")
+		// Shutdown also cancels any idle reserved-slot queries in progress.
+		if ctx.Err() != nil {
 			return
 		}
-		if ctx.Err() != nil {
+		if err != nil {
+			slog.ErrorContext(ctx, "worker claim failed", "error_code", "claim_failed")
 			return
 		}
 		if len(claims) > slots {

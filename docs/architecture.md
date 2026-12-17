@@ -32,7 +32,7 @@ The PostgreSQL tables hold accepted events, delivery state, attempt history, and
 ## One event, two independent deliveries
 
 1. `POST /v1/events` is authenticated, size-limited, validates the idempotency key and request, then calls `EventRepository.AcceptEvent` ([API handler](../internal/api/events_create.go#L20), [transaction](../internal/store/events.go#L158)). In one PostgreSQL transaction, the repository inserts the event and all requested delivery rows. It returns only after commit. The same tenant/key and byte-identical request returns the original event; different bytes conflict.
-2. The worker claims due delivery rows using short transactions and `FOR UPDATE SKIP LOCKED`. For each claim it increments the generation and lifetime/cycle counters, stores a lease token, and inserts a `running` attempt before committing ([claims](../internal/store/claims.go#L35)). It loads immutable body and destination snapshots only after row locks are released.
+2. The worker claims due delivery rows using short transactions and `FOR UPDATE SKIP LOCKED`. For each claim it increments the generation and lifetime/cycle counters, stores a lease token, and inserts a `running` attempt before committing ([claims](../internal/store/claims.go)). It loads immutable body and destination snapshots only after row locks are released.
 3. `HTTPSender.Send` signs the persisted wire body and sends one bounded HTTP request outside the database transaction ([sender](../internal/delivery/http.go#L33)). Fulfillment and notification have separate delivery rows, so one can fail while the other succeeds.
 4. The worker finalizes the attempt and delivery in a separate transaction. The finalizer accepts a write only when delivery status, generation, claim token, and unexpired lease still match ([worker](../internal/delivery/worker.go#L75), [finalizer](../internal/store/finalize.go#L33)).
 
@@ -56,3 +56,32 @@ An accepted event with two destinations normally creates two deliveries. A five-
 ## Evidence and limits
 
 The project uses PostgreSQL and real HTTP/process tests for locking, crash recovery, response loss, replay races, and signing. See the [verification matrix](verification-matrix.md), [demo evidence](demo.md), [measured benchmark](benchmark.md), and [limitations](limitations.md). These prove behavior in the tested local configuration; they do not prove production availability, arbitrary receiver behavior, or a capacity target.
+
+## Slow receiver isolation
+
+A slow response occupies a worker slot until the HTTP deadline, even when the receiver has already committed its effect. A fast 503 frees that slot much sooner. A healthy destination can therefore wait behind a slow one even though the two deliveries have independent retry budgets.
+
+The [worker process](../cmd/worker/main.go) divides its existing concurrency budget before it claims work. With four slots, one is reserved for fulfillment, one for notification and two are shared. An idle reservation stays available for its own destination. A single busy destination can use at most three of those four slots. Two slots give one to each destination. A single slot remains shared and offers no simultaneous progress. With two slots, a paused sender can delay its own destination’s retry until it resumes or another worker process takes over. The stale-writer test uses three slots so that two remain eligible for the same destination.
+
+The [claim loops](../internal/delivery/isolation.go) run independently in one process. Each [reserved claim](../internal/store/claims.go) restricts the pending rows by destination, with the same due-time and ID order, row locks, attempt creation and lease as a shared claim. Migration 003 indexes pending rows by destination and due time. The loops can compete for eligible rows without claiming the same live generation. They share a database pool, sender, metrics and shutdown signal. Reservations protect HTTP capacity per process. They do not protect against a database outage or impose a global rate limit. They also add polling work when idle.
+
+### Reproduce the comparison
+
+With the project's test PostgreSQL maintenance connection configured as described in the [verification matrix](verification-matrix.md), run the following from the repository root.
+
+```sh
+go test -race -tags integration -count=2 -run '^TestSlowReceiverIsolationPostgreSQL$' -v ./internal/receiver
+```
+
+The [integration test](../internal/receiver/slow_receiver_integration_test.go) creates a fresh PostgreSQL test database per case. Four deliveries target one receiver. A test HTTP handler lets the signed receiver commit each initial request and withholds the response until its client deadline. Once all eligible slots are blocked, three new orders target both receivers. The test checks the number of leases and running attempts, compares database confirmation times with the first finalized timeout, then reconciles retry histories, receiver requests and effects per operation. The receiver resumes accepting new requests on the first timeout. There is no new runtime fault mode or public control.
+
+Two local runs on December 16, 2026 used four slots, a 10 ms poll interval and a 1.5 s HTTP deadline. The normal runtime defaults are 250 ms and 5 s. Each row combines two runs of three healthy deliveries each.
+
+| Slow receiver | Worker | Healthy acknowledgments before first timeout | Longest healthy acknowledgment in each run |
+| --- | --- | ---: | --- |
+| Fulfillment | Shared | 0/6 | 1,495.17 ms, 1,453.39 ms |
+| Fulfillment | Reserved and shared | 6/6 | 22.86 ms, 22.57 ms |
+| Notification | Shared | 0/6 | 1,497.20 ms, 1,478.86 ms |
+| Notification | Reserved and shared | 6/6 | 22.58 ms, 18.32 ms |
+
+Acknowledgment latency runs from delivery creation to confirmed success. The timing values describe these local runs only. The test asserts progress before the slow timeout, with no fixed latency target. All ten operations in every case eventually succeeded and had one persisted effect each with receiver deduplication enabled. The first wave used four slots in the shared case and three in the isolated case. The fourth slow delivery waited in PostgreSQL without consuming an attempt.

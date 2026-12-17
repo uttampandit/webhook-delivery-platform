@@ -372,12 +372,14 @@ func TestPausedStaleWorkerCannotFinalizeAfterReplacementClaim(t *testing.T) {
 	ctx := crashContext(t)
 	bins := workerExecutables(t)
 	fixture := newCrashFixture(t, ctx, "crash_stale_sender")
-	paused := startWorker(t, bins.testhooks, fixture, "2", "after_send_before_finalize")
+	// Keep two slots eligible for fulfillment (one reserved, one shared).
+	// The third slot is reserved exclusively for notification.
+	paused := startWorker(t, bins.testhooks, fixture, "3", "after_send_before_finalize")
 	readCheckpoint(t, ctx, paused, "after_send_before_finalize", fixture.deliveryID, 1)
 	assertEffects(t, ctx, fixture, 1, 1)
 
 	// The worker's independent reaper expires the paused lease while its sender
-	// goroutine remains blocked; its second slot can claim and finish the retry.
+	// goroutine remains blocked; the other eligible slot can claim and finish the retry.
 	state := awaitState(t, ctx, fixture, func(state persistedState) bool { return state.status == "succeeded" && state.lifetime == 2 })
 	assertRecoveredAttempts(t, state)
 	assertEffects(t, ctx, fixture, 2, 1)

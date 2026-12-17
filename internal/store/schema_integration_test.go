@@ -42,6 +42,11 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	if version != 1 || name != "001_initial.sql" || len(checksum) != 64 {
 		t.Fatalf("initial migration metadata = (%d, %q, %q); want version 1, 001_initial.sql, 64-character SHA-256", version, name, checksum)
 	}
+	var dueChecksum string
+	var dueApplied time.Time
+	if err := database.Pool.QueryRow(ctx, `SELECT sha256, applied_at FROM schema_migrations WHERE version=3 AND name='003_destination_due.sql'`).Scan(&dueChecksum, &dueApplied); err != nil || len(dueChecksum) != 64 {
+		t.Fatalf("destination migration metadata: %v", err)
+	}
 	var evidenceChecksum string
 	var evidenceApplied time.Time
 	if err := database.Pool.QueryRow(ctx, `SELECT sha256, applied_at FROM schema_migrations WHERE version=2 AND name='002_receiver_evidence.sql'`).Scan(&evidenceChecksum, &evidenceApplied); err != nil || len(evidenceChecksum) != 64 {
@@ -63,8 +68,11 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	}
 
 	var unchanged bool
-	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=2 AND count(*) FILTER (WHERE version=2 AND sha256=$1 AND applied_at=$2)=1
-        AND to_regclass('demo_requests_operation_idx') IS NOT NULL AND to_regclass('demo_effects_operation_idx') IS NOT NULL FROM schema_migrations`, evidenceChecksum, evidenceApplied).Scan(&unchanged); err != nil || !unchanged {
+	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=3
+        AND count(*) FILTER (WHERE version=3 AND sha256=$3 AND applied_at=$4)=1
+        AND to_regclass('deliveries_destination_due_idx') IS NOT NULL
+        AND count(*) FILTER (WHERE version=2 AND sha256=$1 AND applied_at=$2)=1
+        AND to_regclass('demo_requests_operation_idx') IS NOT NULL AND to_regclass('demo_effects_operation_idx') IS NOT NULL FROM schema_migrations`, evidenceChecksum, evidenceApplied, dueChecksum, dueApplied).Scan(&unchanged); err != nil || !unchanged {
 		t.Fatalf("receiver migration changed or missing indexes: %v", err)
 	}
 

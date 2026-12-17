@@ -28,6 +28,7 @@ The central question is: **what if a receiver commits its work, but the sender n
 - **Atomic acceptance:** event and requested delivery rows commit together before HTTP 202.
 - **Ingest idempotency:** the same tenant/key and exact request bytes return the original event. Changed bytes—including whitespace—conflict. Keys are retained indefinitely.
 - **Independent delivery:** PostgreSQL row locks, leases, generations, and tokens coordinate workers. A running attempt is persisted before HTTP, which runs outside the claim transaction.
+- **Slow receiver isolation:** With at least two worker slots, one is reserved for each fixed destination. The remaining slots serve either destination. In a [local saturation drill](docs/architecture.md#slow-receiver-isolation), all 12 healthy deliveries finished before the first slow timeout with reservations, compared with 0 of 12 using shared slots alone.
 - **Signed requests:** HMAC-SHA256 binds timestamp, stable operation UUID, and exact persisted wire bytes. Receivers enforce a ±300-second timestamp window.
 - **Bounded retries:** uncertainty, HTTP 429 and 5xx retry within five claims per cycle. Other non-2xx statuses are permanent. Jitter and bounded `Retry-After` schedule future work without transaction-held sleeps.
 - **Lease recovery:** a worker-side reaper preserves abandoned attempts as unconfirmed and schedules a retry or exhaustion. Fencing rejects stale database writes; it cannot prevent an already-issued external request.
