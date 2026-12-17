@@ -266,3 +266,22 @@ func TestIncidentAIProviderSelection(t *testing.T) {
 		})
 	}
 }
+
+func TestDestinationConcurrency(t *testing.T) {
+	for _, tc := range []struct {
+		total, f, n  string
+		wantF, wantN int
+	}{
+		{"4", "", "", 3, 3}, {"1", "", "1", 1, 1}, {"2", "1", "", 1, 1}, {"4", "2", "3", 2, 3}, {"32", "", "1", 31, 1},
+		{"4", "0", "", 0, 0}, {"4", "", "-1", 0, 0}, {"4", "4", "", 0, 0}, {"1", "", "2", 0, 0}, {"4", "", "abc", 0, 0},
+	} {
+		values := validEnvironment()
+		values["WORKER_CONCURRENCY"] = tc.total
+		values["FULFILLMENT_CONCURRENCY"] = tc.f
+		values["NOTIFICATION_CONCURRENCY"] = tc.n
+		settings, err := LoadFrom(ServiceWorker, mapLookup(values))
+		if (err != nil) != (tc.wantF == 0) || settings.FulfillmentConcurrency() != tc.wantF || settings.NotificationConcurrency() != tc.wantN {
+			t.Errorf("limits %+v: got %d,%d err=%v", tc, settings.FulfillmentConcurrency(), settings.NotificationConcurrency(), err)
+		}
+	}
+}

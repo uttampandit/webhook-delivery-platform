@@ -12,37 +12,74 @@ type IsolatedWorker struct {
 	workers []*Worker
 }
 
-func NewIsolatedWorker(shared, fulfillment, notification Claimer, finalizer Finalizer, sender Sender, options WorkerOptions) (*IsolatedWorker, error) {
-	if shared == nil || fulfillment == nil || notification == nil || options.Concurrency < 1 || options.Concurrency > 32 {
+func NewIsolatedWorker(fulfillment, notification Claimer, finalizer Finalizer, sender Sender, options WorkerOptions) (*IsolatedWorker, error) {
+	if fulfillment == nil || notification == nil || options.Concurrency < 1 || options.Concurrency > 32 {
 		return nil, ErrWorkerConfiguration
 	}
+	limit := max(1, options.Concurrency-1)
+	f, n := options.FulfillmentLimit, options.NotificationLimit
+	if f < 0 || n < 0 || f > limit || n > limit {
+		return nil, ErrWorkerConfiguration
+	}
+	if f == 0 {
+		f = limit
+	}
+	if n == 0 {
+		n = limit
+	}
+	// Only the overlap of the two caps needs to be shared. Even if one
+	// destination wins every shared slot, it cannot exceed its cap.
+	shared := max(0, f+n-options.Concurrency)
 	group := &IsolatedWorker{}
-	add := func(c Claimer, n int) error {
+	add := func(c, alternate Claimer, n int) error {
+		if n == 0 {
+			return nil
+		}
 		opts := options
 		opts.Concurrency = n
 		worker, err := NewWorker(c, finalizer, sender, opts)
 		if err != nil {
 			return err
 		}
+		worker.alternate = alternate
 		group.workers = append(group.workers, worker)
 		return nil
 	}
-	remaining := options.Concurrency
-	if remaining >= 2 {
-		for _, c := range []Claimer{fulfillment, notification} {
-			if err := add(c, 1); err != nil {
-				return nil, err
-			}
-			remaining--
-		}
+	if err := add(fulfillment, nil, f-shared); err != nil {
+		return nil, err
 	}
-	// A single slot has to stay shared. With two slots each destination has one.
-	if remaining > 0 {
-		if err := add(shared, remaining); err != nil {
-			return nil, err
-		}
+	if err := add(notification, nil, n-shared); err != nil {
+		return nil, err
+	}
+	if err := add(fulfillment, notification, shared); err != nil {
+		return nil, err
 	}
 	return group, nil
+}
+
+// shareSlots gives the first queue half the free slots (rounded up), then
+// offers the remainder to the second. Each batch starts immediately. A
+// negative count stops this poll on failure. The last winner goes second
+// next time, so even a single freed slot alternates under sustained demand.
+func shareSlots(first, second Claimer, free int, claim func(Claimer, int) int) (swap bool) {
+	quota := (free + 1) / 2
+	a := claim(first, quota)
+	if a < 0 {
+		return false
+	}
+	if a == free {
+		return true
+	}
+	b := claim(second, free-a)
+	if b < 0 {
+		return a > 0
+	}
+	if a == quota && free > a+b {
+		if claim(first, free-a-b) > 0 {
+			return true
+		}
+	}
+	return a > 0 && b == 0
 }
 
 func (w *IsolatedWorker) Run(ctx context.Context) error {

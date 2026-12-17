@@ -22,16 +22,21 @@ import (
 // The original shared worker is a control with exactly the same four slots.
 func TestSlowReceiverIsolationPostgreSQL(t *testing.T) {
 	for _, slow := range []string{"fulfillment", "notification"} {
-		t.Run(slow+"/shared", func(t *testing.T) { runSlowReceiver(t, slow, false, 4) })
-		t.Run(slow+"/isolated", func(t *testing.T) { runSlowReceiver(t, slow, true, 4) })
+		t.Run(slow+"/shared", func(t *testing.T) { runSlowReceiver(t, slow, false, 4, 0) })
+		t.Run(slow+"/isolated", func(t *testing.T) { runSlowReceiver(t, slow, true, 4, 0) })
 	}
 }
 
 func TestTwoSlotReceiverIsolationPostgreSQL(t *testing.T) {
-	runSlowReceiver(t, "fulfillment", true, 2)
+	runSlowReceiver(t, "fulfillment", true, 2, 0)
 }
 
-func runSlowReceiver(t *testing.T, slow string, isolated bool, slots int) {
+func TestConfiguredReceiverLimitsPostgreSQL(t *testing.T) {
+	t.Run("fulfillment", func(t *testing.T) { runSlowReceiver(t, "fulfillment", true, 4, 1) })
+	t.Run("notification", func(t *testing.T) { runSlowReceiver(t, "notification", true, 4, 2) })
+}
+
+func runSlowReceiver(t *testing.T, slow string, isolated bool, slots, slowLimit int) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -118,8 +123,16 @@ func runSlowReceiver(t *testing.T, slow string, isolated bool, slots int) {
 	var worker interface{ Run(context.Context) error }
 	saturated := slots
 	if isolated {
-		worker, err = delivery.NewIsolatedWorker(claims, claims.ForDestination(config.FulfillmentDestination), claims.ForDestination(config.NotificationDestination), finalize, send, options)
+		if slow == "fulfillment" {
+			options.FulfillmentLimit = slowLimit
+		} else {
+			options.NotificationLimit = slowLimit
+		}
+		worker, err = delivery.NewIsolatedWorker(claims.ForDestination(config.FulfillmentDestination), claims.ForDestination(config.NotificationDestination), finalize, send, options)
 		saturated--
+		if slowLimit > 0 {
+			saturated = slowLimit
+		}
 	} else {
 		worker, err = delivery.NewWorker(claims, finalize, send, options)
 	}

@@ -164,6 +164,8 @@ func workerEnvironment(fixture crashFixture, concurrency string) map[string]stri
 		"FULFILLMENT_SIGNING_KEY_V1":  crashSigningSecret,
 		"NOTIFICATION_SIGNING_KEY_V1": crashSigningSecret,
 		"WORKER_CONCURRENCY":          concurrency,
+		"FULFILLMENT_CONCURRENCY":     "",
+		"NOTIFICATION_CONCURRENCY":    "",
 		"WORKER_POLL_INTERVAL":        "20ms",
 		"LEASE_DURATION":              "3s",
 		"LEASE_MARGIN":                "500ms",

@@ -72,10 +72,11 @@ func run() error {
 		return err
 	}
 	defer sender.Close()
-	worker, err := delivery.NewIsolatedWorker(claims,
+	worker, err := delivery.NewIsolatedWorker(
 		claims.ForDestination(config.FulfillmentDestination),
 		claims.ForDestination(config.NotificationDestination), finalize, sender,
 		delivery.WorkerOptions{
+			FulfillmentLimit: settings.FulfillmentConcurrency(), NotificationLimit: settings.NotificationConcurrency(),
 			Concurrency: settings.WorkerConcurrency(), PollInterval: settings.WorkerPollInterval(),
 			FinalizeTimeout: settings.DBStatementTimeout(), ShutdownTimeout: 9 * time.Second, Metrics: metrics,
 		})

@@ -89,6 +89,8 @@ func startWorker(t *testing.T, ctx context.Context, db *testutil.Database, concu
 	query.Del("dbname")
 	target.RawQuery = query.Encode()
 	overrides := map[string]string{"WEBHOOK_WORKER_TEST_PROCESS": "1", "DATABASE_URL": target.String(), "RUN_MODE": "host", "FULFILLMENT_SIGNING_KEY_V1": testSecret, "NOTIFICATION_SIGNING_KEY_V1": testSecret, "WORKER_CONCURRENCY": "4", "WORKER_POLL_INTERVAL": "20ms"}
+	overrides["FULFILLMENT_CONCURRENCY"] = ""
+	overrides["NOTIFICATION_CONCURRENCY"] = ""
 	if len(concurrency) > 0 {
 		overrides["WORKER_CONCURRENCY"] = concurrency[0]
 	}

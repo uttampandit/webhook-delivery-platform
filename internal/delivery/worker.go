@@ -20,11 +20,13 @@ type Sender interface {
 }
 type WorkerOptions struct {
 	Concurrency                                    int
+	FulfillmentLimit, NotificationLimit            int // Optional caps for NewIsolatedWorker.
 	PollInterval, FinalizeTimeout, ShutdownTimeout time.Duration
 	Metrics                                        *telemetry.Metrics
 }
 type Worker struct {
 	claims    Claimer
+	alternate Claimer
 	finalizer Finalizer
 	sender    Sender
 	options   WorkerOptions
@@ -37,7 +39,7 @@ func NewWorker(c Claimer, f Finalizer, s Sender, o WorkerOptions) (*Worker, erro
 	if c == nil || f == nil || s == nil || o.Concurrency < 1 || o.Concurrency > 32 || o.PollInterval <= 0 || o.FinalizeTimeout <= 0 || o.ShutdownTimeout <= 0 || o.ShutdownTimeout > 10*time.Second {
 		return nil, ErrWorkerConfiguration
 	}
-	return &Worker{c, f, s, o}, nil
+	return &Worker{claims: c, finalizer: f, sender: s, options: o}, nil
 }
 
 // Run never prefetches leased work: a committed claim occupies an available
@@ -50,23 +52,22 @@ func (w *Worker) Run(ctx context.Context) error {
 	active := 0
 	poll := time.NewTicker(w.options.PollInterval)
 	defer poll.Stop()
-	claim := func() {
-		if ctx.Err() != nil || active == w.options.Concurrency {
-			return
+	claimBatch := func(source Claimer, slots int) int {
+		if ctx.Err() != nil {
+			return -1
 		}
-		slots := w.options.Concurrency - active
-		claims, err := w.claims.ClaimDue(ctx, slots)
+		claims, err := source.ClaimDue(ctx, slots)
 		// Shutdown also cancels any idle reserved-slot queries in progress.
 		if ctx.Err() != nil {
-			return
+			return -1
 		}
 		if err != nil {
 			slog.ErrorContext(ctx, "worker claim failed", "error_code", "claim_failed")
-			return
+			return -1
 		}
 		if len(claims) > slots {
 			slog.ErrorContext(ctx, "worker rejected claim batch exceeding free slots", "error_code", "claim_batch_overflow")
-			return
+			return -1
 		}
 		for _, c := range claims {
 			if w.options.Metrics != nil {
@@ -102,6 +103,21 @@ func (w *Worker) Run(ctx context.Context) error {
 				}
 				done <- struct{}{}
 			}(c)
+		}
+		return len(claims)
+	}
+	first, second := w.claims, w.alternate
+	claim := func() {
+		free := w.options.Concurrency - active
+		if free == 0 || ctx.Err() != nil {
+			return
+		}
+		if second == nil {
+			claimBatch(first, free)
+			return
+		}
+		if shareSlots(first, second, free, claimBatch) {
+			first, second = second, first
 		}
 	}
 	claim()

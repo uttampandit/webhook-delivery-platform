@@ -56,6 +56,8 @@ type Settings struct {
 	databaseURL        string
 	runMode            RunMode
 	workerConcurrency  int
+	fulfillmentLimit   int
+	notificationLimit  int
 	workerPollInterval time.Duration
 	leaseDuration      time.Duration
 	leaseMargin        time.Duration
@@ -164,6 +166,15 @@ func LoadFrom(service Service, lookup func(string) (string, bool)) (Settings, er
 		}
 	}
 	if service == ServiceWorker {
+		upper := max(1, concurrency-1)
+		settings.fulfillmentLimit, err = readDestinationConcurrency(lookup, "FULFILLMENT_CONCURRENCY", upper)
+		if err != nil {
+			return Settings{}, err
+		}
+		settings.notificationLimit, err = readDestinationConcurrency(lookup, "NOTIFICATION_CONCURRENCY", upper)
+		if err != nil {
+			return Settings{}, err
+		}
 		if err := settings.readSigningKey(lookup, "FULFILLMENT_SIGNING_KEY_V1", FulfillmentKeyRef); err != nil {
 			return Settings{}, err
 		}
@@ -209,6 +220,19 @@ func validDatabaseURL(raw string) bool {
 		return false
 	}
 	return parsed.Hostname() != "" && parsed.Path != "" && parsed.Path != "/"
+}
+
+func readDestinationConcurrency(lookup func(string) (string, bool), name string, upper int) (int, error) {
+	raw, _ := lookup(name)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return upper, nil
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value < 1 || value > upper {
+		return 0, errors.New(name + " must be an integer from 1 through " + strconv.Itoa(upper))
+	}
+	return value, nil
 }
 
 func readConcurrency(lookup func(string) (string, bool)) (int, error) {
@@ -264,6 +288,8 @@ func (settings *Settings) readSigningKey(lookup func(string) (string, bool), env
 
 func (settings Settings) DatabaseURL() string               { return settings.databaseURL }
 func (settings Settings) RunMode() RunMode                  { return settings.runMode }
+func (settings Settings) FulfillmentConcurrency() int       { return settings.fulfillmentLimit }
+func (settings Settings) NotificationConcurrency() int      { return settings.notificationLimit }
 func (settings Settings) WorkerConcurrency() int            { return settings.workerConcurrency }
 func (settings Settings) WorkerPollInterval() time.Duration { return settings.workerPollInterval }
 func (settings Settings) LeaseDuration() time.Duration      { return settings.leaseDuration }

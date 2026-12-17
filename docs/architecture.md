@@ -61,9 +61,29 @@ The project uses PostgreSQL and real HTTP/process tests for locking, crash recov
 
 A slow response occupies a worker slot until the HTTP deadline, even when the receiver has already committed its effect. A fast 503 frees that slot much sooner. A healthy destination can therefore wait behind a slow one even though the two deliveries have independent retry budgets.
 
-The [worker process](../cmd/worker/main.go) divides its existing concurrency budget before it claims work. With four slots, one is reserved for fulfillment, one for notification and two are shared. An idle reservation stays available for its own destination. A single busy destination can use at most three of those four slots. Two slots give one to each destination. A single slot remains shared and offers no simultaneous progress. With two slots, a paused sender can delay its own destination’s retry until it resumes or another worker process takes over. The stale-writer test uses three slots so that two remain eligible for the same destination.
+The [worker process](../cmd/worker/main.go) divides its existing concurrency budget before it claims work. With the default four slots and default limits, one is reserved for fulfillment, one for notification and two are shared. An idle reservation stays available for its own destination. A single busy destination can use at most three of those four slots. Two slots give one to each destination. A single slot remains shared and offers no simultaneous progress. With two slots, a paused sender can delay its own destination’s retry until it resumes or another worker process takes over. The stale-writer test uses three slots so that two remain eligible for the same destination.
 
-The [claim loops](../internal/delivery/isolation.go) run independently in one process. Each [reserved claim](../internal/store/claims.go) restricts the pending rows by destination, with the same due-time and ID order, row locks, attempt creation and lease as a shared claim. Migration 003 indexes pending rows by destination and due time. The loops can compete for eligible rows without claiming the same live generation. They share a database pool, sender, metrics and shutdown signal. Reservations protect HTTP capacity per process. They do not protect against a database outage or impose a global rate limit. They also add polling work when idle.
+The [claim loops](../internal/delivery/isolation.go) run independently in one process. Each [worker claim](../internal/store/claims.go) restricts the pending rows by destination, with the same due-time and ID order, row locks, attempt creation and lease as the unrestricted comparison worker. Migration 003 indexes pending rows by destination and due time. The loops can compete for eligible rows without claiming the same live generation. They share a database pool, sender, metrics and shutdown signal. Reservations protect HTTP capacity per process. They do not protect against a database outage or impose a global rate limit. They also add polling work when idle.
+
+### Destination limits and fair scheduling
+
+Set these optional values in the worker environment or Compose `.env` and recreate the worker to apply them.
+
+```dotenv
+WORKER_CONCURRENCY=4
+FULFILLMENT_CONCURRENCY=2
+NOTIFICATION_CONCURRENCY=3
+```
+
+This gives fulfillment one dedicated slot and notification two. Both can use the fourth. The [scheduler](../internal/delivery/isolation.go) shares only the amount by which the two limits together exceed the process budget. If the limits add up to less than the budget, spare slots stay unused. Each blank or omitted limit defaults to the larger of 1 and `WORKER_CONCURRENCY - 1`. The worker rejects values outside 1 through that default. Each worker process enforces its own limits, so adding replicas increases potential concurrency.
+
+When several shared slots open together, the first queue gets up to half, rounded up. The other can use the remainder. The first can fill any leftover capacity. A single available slot goes to the queue that lost the previous turn if it has due work. One busy queue can therefore use all shared slots while the other is idle. An already running request keeps its slot until completion or cleanup. This policy gives both queues opportunities to start work, with no guarantee of equal response times. Checking both queues costs extra database queries.
+
+The [single-slot test](../internal/store/claims_integration_test.go) places five newer notifications behind eight older fulfillment deliveries. It checks ten alternating sends followed by the three remaining fulfillment sends. The [signed HTTP drill](../internal/receiver/slow_receiver_integration_test.go) caps a stalled fulfillment receiver at one slot or a stalled notification receiver at two. Across two local runs in each direction, all 12 healthy deliveries finished before the first timeout. The drill also checks running attempts, retries and persisted effects. These are local failure tests.
+
+```sh
+go test -race -tags integration -count=2 -run '^Test(SingleSlotFairness|ConfiguredReceiverLimits)PostgreSQL$' -v ./internal/store ./internal/receiver
+```
 
 ### Reproduce the comparison
 

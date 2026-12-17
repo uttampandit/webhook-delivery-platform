@@ -81,6 +81,9 @@ DATABASE_URL=postgres://webhook:%s@127.0.0.1:5432/webhook_dev?sslmode=disable
 TEST_DATABASE_ADMIN_URL=postgres://webhook:%s@127.0.0.1:5432/postgres?sslmode=disable
 RUN_MODE=compose
 WORKER_CONCURRENCY=4
+# Optional per-worker caps. Each defaults to max(1, WORKER_CONCURRENCY - 1).
+# FULFILLMENT_CONCURRENCY=2
+# NOTIFICATION_CONCURRENCY=3
 WORKER_POLL_INTERVAL=250ms
 LEASE_DURATION=30s
 LEASE_MARGIN=5s

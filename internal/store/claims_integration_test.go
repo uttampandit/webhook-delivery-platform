@@ -466,3 +466,67 @@ func TestReservedClaimsRespectDestinationAndLocks(t *testing.T) {
 		t.Fatal("shared worker reclaimed a locked or reserved operation")
 	}
 }
+
+type recordingSender chan string
+
+func (s recordingSender) Send(ctx context.Context, c delivery.ClaimedDelivery) delivery.SendResult {
+	select {
+	case s <- c.DeliveryID:
+	case <-ctx.Done():
+	}
+	status := 204
+	return delivery.SendResult{Outcome: delivery.Acknowledged, HTTPStatus: &status}
+}
+
+func TestSingleSlotFairnessPostgreSQL(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// All eight fulfillment rows predate the notification backlog.
+	pool, claims, older := claimFixture(t, ctx, 8)
+	events := NewEventRepository(pool)
+	req, err := ValidateEventRequest(eventRequestBody(config.NotificationDestination))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for i := 0; i < 5; i++ {
+		accepted, err := events.AcceptEvent(ctx, config.TenantID, fmt.Sprintf("new-%d", i), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want = append(want, older[i], accepted.DeliveryIDs[0])
+	}
+	want = append(want, older[5:]...)
+	finalize, err := NewFinalizationRepository(pool, time.Second, delivery.Policy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sends := make(recordingSender, len(want))
+	worker, err := delivery.NewIsolatedWorker(claims.ForDestination(config.FulfillmentDestination), claims.ForDestination(config.NotificationDestination), finalize, sends, delivery.WorkerOptions{Concurrency: 1, PollInterval: time.Hour, FinalizeTimeout: time.Second, ShutdownTimeout: 2 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, stop := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	go func() { done <- worker.Run(running) }()
+	for i, id := range want {
+		select {
+		case got := <-sends:
+			if got != id {
+				t.Errorf("send %d got %s want %s", i, got, id)
+			}
+		case <-ctx.Done():
+			stop()
+			<-done
+			t.Fatal(ctx.Err())
+		}
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var succeeded int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM deliveries WHERE status='succeeded' AND lifetime_attempt_count=1").Scan(&succeeded); err != nil || succeeded != len(want) {
+		t.Fatalf("succeeded once=%d err=%v", succeeded, err)
+	}
+}
