@@ -1,0 +1,54 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep the latest revision of each PR. Give every main push its own run.
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Release checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      GOFLAGS: -count=1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: .go-version
+          cache-dependency-path: go.sum
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Match the pinned npm version
+        run: |
+          version=$(cat .npm-version)
+          if [ "$(npm --version)" != "$version" ]; then
+            npm install --global --ignore-scripts --no-audit --no-fund "npm@$version"
+          fi
+
+      - name: Check Docker and generate temporary credentials
+        run: |
+          docker info --format '{{.ServerVersion}}'
+          docker compose version
+          make init-env
+
+      - name: Run the release suite with isolated PostgreSQL
+        run: make verify

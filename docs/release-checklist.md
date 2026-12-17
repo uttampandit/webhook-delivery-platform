@@ -4,6 +4,19 @@
 
 This checklist records evidence for the local, synthetic project only. Hosting has a separate status in [the deployment plan](deployment-plan.md). The release command creates a fresh Compose project and PostgreSQL volume, runs the actual PostgreSQL integration and crash suites, and then checks a demo and a second smoke run after `make down` / `make up`. It keeps that verification volume when the containers stop.
 
+## GitHub Actions
+
+[Verify](../.github/workflows/verify.yml) runs on pull requests, pushes to `main` and manual dispatch. A new revision cancels the previous run for that pull request. Each push to `main` has its own run. The Ubuntu job has a 30-minute timeout, read-only repository access and no deployment step. It uses the repository's Go, Node and npm versions. It caches Go and npm dependencies. It generates a private `.env` on the runner with `make init-env`. No repository secrets or model provider are required.
+
+The release step invokes [the existing verification script](../scripts/verify.sh) through `make verify`. A failed command fails the job. Open **Actions → Verify → Release checks** and find the first failing command. For a local reproduction, check out the failing revision in a fresh directory, start Docker and run the following commands.
+
+```sh
+make init-env
+GOFLAGS=-count=1 make verify
+```
+
+Keep an existing private `.env` if you already have one and skip initialization in that checkout. Use the workflow result for the specific commit to establish hosted status. Local results below cover only their recorded snapshots.
+
 ## Run record
 
 | Field | Value |

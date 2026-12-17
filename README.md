@@ -150,6 +150,8 @@ The recording helper writes the unedited command and output transcript beneath `
 
 ## Verification
 
+The [Verify workflow](.github/workflows/verify.yml) runs the same release checks on pull requests and pushes to `main`. You can also select **Actions → Verify → Run workflow**. Each run creates fresh credentials and a separate PostgreSQL database. See the [CI guide](docs/release-checklist.md#github-actions) for the checks and how to reproduce a failure.
+
 For the complete clean-room release gate, create a private `.env` if needed, then run:
 
 ```sh
