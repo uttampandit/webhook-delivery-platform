@@ -59,3 +59,18 @@ Each `sync` imports one recent page (up to 50 incidents) and checks up to five m
 Try syncing twice. On an unchanged feed both `new_updates` and `new_revisions` should drop to zero. An edit can add a revision under an existing update ID. Revisions include each update's first version. PostgreSQL saves the rows and the checkpoint (the last complete scan) in one transaction, so rerunning after an interruption is safe. Timelines retain component IDs, source states, UTC times and summaries limited to 240 characters. There is no automatic pruning.
 
 A nonzero exit with a JSON `gap` means the scan saved available data but held the checkpoint back. Look for missing incidents, omitted updates or an unresolved incident that could not be verified. Retry later. Disappearance alone never resolves an incident. A later complete scan clears the current gap and retains `first_gap_at`. The feed can roll over during downtime, so even a complete scan cannot establish an exhaustive history. A failed page fetch or older snapshot leaves storage unchanged.
+
+## Save GitHub Actions history
+
+Use the same migrated, seeded Compose database as above. Run these commands inside the subshell after exporting `DATABASE_URL`.
+
+```sh
+go run ./cmd/monitor ci-sync
+go run ./cmd/monitor ci-history
+```
+
+The first command makes one anonymous scan of the five workflows listed above. The second reads up to 20 stored attempts per workflow offline. Compare `run_id` and `attempt`. A failure on attempt 1 and success on attempt 2 remain separate records. Only failures and timeouts trigger [attempt-specific job requests](https://docs.github.com/en/rest/actions/workflow-jobs). Job and failed-step times use UTC. Labels outside a fixed vocabulary become `other`. Links come from fixed repository names and numeric IDs. The command never requests logs or saves actor details, arbitrary names or commit messages.
+
+- A CI failure alone is a valid observation. A nonzero exit with a JSON `gap` means coverage is incomplete. Check `last_complete_at` for the last complete scan, and wait until `retry_at` if present. Each workflow maintains its own checkpoint. A gap can leave useful partial observations with `complete: false`.
+- The first scan samples five latest runs per workflow. Later scans look back up to three pages of five for the prior checkpoint. The collector also revisits pending runs and rotates through older saved runs, with up to five additional run lookups per source. It backfills up to three previous attempts per run and checks up to three pages of 30 jobs per attempt. An old rerun may take several scans to appear. A missing checkpoint can require manual investigation. This is a bounded sample.
+- One CI sync at a time shares a PostgreSQL budget of 40 requests per rolling hour across restarts. The separate database-free `check` command and other clients on the same network can also consume GitHub quota. Run manually. No scheduler, correlation or notifications are enabled.

@@ -22,8 +22,8 @@ func main() { os.Exit(run()) }
 
 func run() int {
 	args := os.Args[1:]
-	if !(len(args) == 1 && (args[0] == "check" || args[0] == "sync") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
-		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | timeline INCIDENT_ID")
+	if !(len(args) == 1 && (args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
+		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | timeline INCIDENT_ID | ci-sync | ci-history")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,6 +58,31 @@ func run() int {
 		return databaseError(err)
 	}
 	defer pool.Close()
+	if args[0] == "ci-sync" {
+		reports, err := store.SyncCI(ctx, pool, config.TenantID)
+		if err != nil {
+			return databaseError(err)
+		}
+		if enc.Encode(reports) != nil {
+			return 1
+		}
+		for _, report := range reports {
+			if report.Gap != "" {
+				return 1
+			}
+		}
+		return 0
+	}
+	if args[0] == "ci-history" {
+		data, err := store.CIHistory(ctx, pool, config.TenantID)
+		if err != nil {
+			return databaseError(err)
+		}
+		if enc.Encode(data) != nil {
+			return 1
+		}
+		return 0
+	}
 	if args[0] == "timeline" {
 		data, err := store.GitHubTimeline(ctx, pool, config.TenantID, args[1])
 		if err != nil {

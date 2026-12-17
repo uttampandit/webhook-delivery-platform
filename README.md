@@ -162,6 +162,8 @@ Run `go run ./cmd/monitor check` to read GitHub Status and recent public runs fo
 
 With a migrated and seeded PostgreSQL database, [save GitHub Status history](docs/monitoring.md#save-github-status-history) using `go run ./cmd/monitor sync`. Inspect a saved incident offline with `go run ./cmd/monitor timeline INCIDENT_ID`. Imports run on demand and retain corrections without sending alerts.
 
+Use [CI history](docs/monitoring.md#save-github-actions-history) to inspect failures across all five workflows. Run `go run ./cmd/monitor ci-sync` to collect attempts, then `go run ./cmd/monitor ci-history` to inspect saved results and failed steps offline.
+
 ## Verification
 
 The [Verify workflow](.github/workflows/verify.yml) runs the same release checks on pull requests and pushes to `main`. You can also select **Actions → Verify → Run workflow**. Each run creates fresh credentials and a separate PostgreSQL database. See the [CI guide](docs/release-checklist.md#github-actions) for the checks and how to reproduce a failure.

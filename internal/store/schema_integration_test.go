@@ -73,7 +73,8 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	}
 
 	var unchanged bool
-	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=4
+	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=5
+        AND count(*) FILTER (WHERE version=5 AND name='005_ci_history.sql' AND length(sha256)=64)=1
         AND count(*) FILTER (WHERE version=4 AND sha256=$5 AND applied_at=$6)=1
         AND count(*) FILTER (WHERE version=3 AND sha256=$3 AND applied_at=$4)=1
         AND to_regclass('deliveries_destination_due_idx') IS NOT NULL

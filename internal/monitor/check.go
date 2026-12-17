@@ -127,17 +127,21 @@ func fetch(ctx context.Context, c *http.Client, url string, r *Result) ([]byte, 
 }
 
 func retryTime(h http.Header, now time.Time) time.Time {
+	var retry time.Time
 	raw := h.Get("Retry-After")
 	if seconds, err := strconv.ParseUint(raw, 10, 32); err == nil {
-		return now.Add(time.Duration(seconds) * time.Second)
+		retry = now.Add(time.Duration(seconds) * time.Second)
 	}
 	if t, err := http.ParseTime(raw); err == nil {
-		return t.UTC()
+		retry = t.UTC()
 	}
 	if sec, err := strconv.ParseInt(h.Get("X-RateLimit-Reset"), 10, 64); err == nil && sec > 0 && sec <= 253402300799 {
-		return time.Unix(sec, 0).UTC()
+		reset := time.Unix(sec, 0).UTC()
+		if retry.IsZero() || (h.Get("X-RateLimit-Remaining") == "0" && reset.After(retry)) {
+			return reset
+		}
 	}
-	return time.Time{}
+	return retry
 }
 
 func incidents(body []byte, r *Result) bool {
