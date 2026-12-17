@@ -1,0 +1,314 @@
+{
+  "schema_version": 1,
+  "run_id": "task41-setops-1-20261217",
+  "scenario_id": "bench_task41-setops-1-20261217_136a14c160901bd5",
+  "status": "completed",
+  "started_at": "2026-12-17T06:08:55.146760346Z",
+  "finished_at": "2026-12-17T06:08:55.641285222Z",
+  "command_args": [
+    "--events=200",
+    "--producer-concurrency=4",
+    "--payload-bytes=1024",
+    "--timeout=180s",
+    "--run-id=task41-setops-1-20261217"
+  ],
+  "configuration": {
+    "requested_events": 200,
+    "producer_concurrency": 4,
+    "payload_target_bytes": 1024,
+    "timeout_seconds": 180,
+    "run_id": "task41-setops-1-20261217",
+    "scenario_id": "bench_task41-setops-1-20261217_136a14c160901bd5",
+    "destinations": [
+      "fulfillment",
+      "notification"
+    ],
+    "receiver_mode": "normal",
+    "receiver_dedupe_enabled": true,
+    "http_keepalive_disabled": true,
+    "retry_failed_requests": false
+  },
+  "environment": {
+    "host": {
+      "platform": "macOS-27.2.1-arm64-arm-64bit",
+      "os": "Darwin",
+      "release": "27.2.0",
+      "architecture": "arm64",
+      "cpu_count": 10,
+      "memory_bytes": 17179869184,
+      "go_version": "go version go1.27.3 darwin/arm64",
+      "node_version": "v26.13.0",
+      "source_commit": "e2dd332bf166ed6a09f7c9e19bcb5811370949db",
+      "worktree_dirty": true
+    },
+    "benchmark_process": {
+      "os": "linux",
+      "architecture": "arm64",
+      "go_version": "go1.27.3"
+    },
+    "database": {
+      "name": "webhook_compose_dev",
+      "server_version": "17.11 (Debian 17.11-1.pgdg12+2)"
+    },
+    "containers": {
+      "api": {
+        "image_ref": "webhook-platform:local",
+        "image_id": "sha256:bcd7b2ec4b88e3bfd4323c41066373d342a0a255db24776ec79171ae61a6b05b",
+        "nano_cpus": 0,
+        "cpu_quota": 0,
+        "cpu_period": 0,
+        "cpu_set": "",
+        "memory_limit_bytes": 0
+      },
+      "benchmark": {
+        "image_ref": "webhook-platform:local",
+        "image_id": "sha256:cb0f42edaa7ee730c2c16149ca447e699c522464f7f79a334efd6df590aaa972",
+        "nano_cpus": 0,
+        "cpu_quota": 0,
+        "cpu_period": 0,
+        "cpu_set": "",
+        "memory_limit_bytes": 0
+      },
+      "fulfillment": {
+        "image_ref": "webhook-platform:local",
+        "image_id": "sha256:bcd7b2ec4b88e3bfd4323c41066373d342a0a255db24776ec79171ae61a6b05b",
+        "nano_cpus": 0,
+        "cpu_quota": 0,
+        "cpu_period": 0,
+        "cpu_set": "",
+        "memory_limit_bytes": 0
+      },
+      "notification": {
+        "image_ref": "webhook-platform:local",
+        "image_id": "sha256:bcd7b2ec4b88e3bfd4323c41066373d342a0a255db24776ec79171ae61a6b05b",
+        "nano_cpus": 0,
+        "cpu_quota": 0,
+        "cpu_period": 0,
+        "cpu_set": "",
+        "memory_limit_bytes": 0
+      },
+      "postgres": {
+        "image_ref": "postgres:17.11-bookworm",
+        "image_id": "sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5",
+        "nano_cpus": 0,
+        "cpu_quota": 0,
+        "cpu_period": 0,
+        "cpu_set": "",
+        "memory_limit_bytes": 0
+      },
+      "worker": {
+        "image_ref": "webhook-platform:local",
+        "image_id": "sha256:bcd7b2ec4b88e3bfd4323c41066373d342a0a255db24776ec79171ae61a6b05b",
+        "nano_cpus": 0,
+        "cpu_quota": 0,
+        "cpu_period": 0,
+        "cpu_set": "",
+        "memory_limit_bytes": 0
+      }
+    },
+    "worker_configuration": {
+      "concurrency": 4,
+      "poll_interval": "250ms",
+      "lease_duration": "30s",
+      "lease_margin": "5s",
+      "http_timeout": "5s",
+      "db_statement_timeout": "3s",
+      "database_pool_max": 6
+    },
+    "benchmark_database_pool_max": 2,
+    "api_database_pool_max": 8,
+    "api_metrics_database_pool_max": 1,
+    "worker_metrics_database_pool_max": 1,
+    "receiver_database_pool_max": 8,
+    "benchmark_http_keepalive_disabled": true,
+    "worker_sender_http_keepalive_disabled": true
+  },
+  "counts": {
+    "planned_requests": 200,
+    "attempted_requests": 200,
+    "not_started_requests": 0,
+    "successful_responses": 200,
+    "deduplicated_responses": 0,
+    "request_failures_by_class": {},
+    "accepted_unique_events_from_database": 200,
+    "unique_deliveries": 400,
+    "succeeded_deliveries": 400,
+    "dead_deliveries": 0,
+    "pending_deliveries": 0,
+    "in_flight_deliveries": 0,
+    "persisted_attempts": 400,
+    "persisted_receiver_requests": 400,
+    "persisted_receiver_effects": 400,
+    "accepted_events_without_valid_api_response": 0
+  },
+  "drain": {
+    "duration_ms": 409.215,
+    "all_existing_deliveries_terminal": true,
+    "run_deadline_exceeded": false,
+    "run_cancelled": false,
+    "unfinished_denominator_deliveries": 0
+  },
+  "performance": {
+    "ingest_phase_duration_ms": 72.774,
+    "drain_phase_duration_ms": 409.215,
+    "accepted_unique_events_per_second": 2748.225,
+    "retry_amplification": 1,
+    "receiver_request_amplification": 1,
+    "api_request_latency_all_ms": {
+      "count": 200,
+      "min": 0.7875,
+      "mean": 1.3954287349999999,
+      "p50": 1.36425,
+      "p95": 1.933791,
+      "p99": 2.850958,
+      "max": 3.226458
+    },
+    "api_request_latency_success_only_ms": {
+      "count": 200,
+      "min": 0.7875,
+      "mean": 1.3954287349999999,
+      "p50": 1.36425,
+      "p95": 1.933791,
+      "p99": 2.850958,
+      "max": 3.226458
+    },
+    "initial_queue_delay_ms": {
+      "count": 400,
+      "min": 144.534,
+      "mean": 224.9802925000002,
+      "p50": 224.972,
+      "p95": 292.654,
+      "p99": 298.268,
+      "max": 299.57
+    },
+    "end_to_end_acknowledgment_latency_ms": {
+      "count": 400,
+      "min": 147.216,
+      "mean": 226.60746250000003,
+      "p50": 226.525,
+      "p95": 294.435,
+      "p99": 300.034,
+      "max": 300.96
+    },
+    "actual_input_request_bytes": {
+      "count": 200,
+      "min": 1024,
+      "mean": 1024,
+      "p50": 1024,
+      "p95": 1024,
+      "p99": 1024,
+      "max": 1024
+    },
+    "database_stored_request_bytes": {
+      "count": 200,
+      "min": 1024,
+      "mean": 1024,
+      "p50": 1024,
+      "p95": 1024,
+      "p99": 1024,
+      "max": 1024
+    },
+    "actual_wire_body_bytes": {
+      "count": 200,
+      "min": 1016,
+      "mean": 1017.915,
+      "p50": 1018,
+      "p95": 1018,
+      "p99": 1018,
+      "max": 1018
+    },
+    "by_destination": {
+      "fulfillment": {
+        "unique_deliveries": 200,
+        "succeeded": 200,
+        "dead": 0,
+        "unfinished": 0,
+        "persisted_attempts": 200,
+        "persisted_receiver_requests": 200,
+        "persisted_receiver_effects": 200,
+        "retry_amplification": 1,
+        "receiver_request_amplification": 1,
+        "initial_queue_delay_ms": {
+          "count": 200,
+          "min": 144.534,
+          "mean": 224.609715,
+          "p50": 224.713,
+          "p95": 291.743,
+          "p99": 297.561,
+          "max": 298.968
+        },
+        "acknowledgment_latency_ms": {
+          "count": 200,
+          "min": 147.216,
+          "mean": 226.25069000000002,
+          "p50": 226.236,
+          "p95": 293.34,
+          "p99": 299.219,
+          "max": 300.441
+        }
+      },
+      "notification": {
+        "unique_deliveries": 200,
+        "succeeded": 200,
+        "dead": 0,
+        "unfinished": 0,
+        "persisted_attempts": 200,
+        "persisted_receiver_requests": 200,
+        "persisted_receiver_effects": 200,
+        "retry_amplification": 1,
+        "receiver_request_amplification": 1,
+        "initial_queue_delay_ms": {
+          "count": 200,
+          "min": 144.563,
+          "mean": 225.35087000000007,
+          "p50": 226.084,
+          "p95": 292.796,
+          "p99": 298.268,
+          "max": 299.57
+        },
+        "acknowledgment_latency_ms": {
+          "count": 200,
+          "min": 147.448,
+          "mean": 226.9642349999998,
+          "p50": 227.383,
+          "p95": 294.435,
+          "p99": 300.034,
+          "max": 300.96
+        }
+      }
+    },
+    "definitions": {
+      "accepted_unique_events_per_second": "Unique events reconciled from PostgreSQL for this run divided by monotonic ingest phase duration.",
+      "api_request_latency": "Monotonic client elapsed time for every attempted ingest request; success-only includes valid HTTP 200 or 202 responses.",
+      "end_to_end_acknowledgment_latency": "For succeeded deliveries only, delivery confirmed_at minus event created_at using PostgreSQL timestamps; dead and unfinished deliveries remain in the denominator counts.",
+      "initial_queue_delay": "First persisted attempt started_at minus event created_at, using PostgreSQL timestamps from the same database clock.",
+      "input_and_wire_sizes": "Input size is the serialized ingest request before the API constructs its outgoing envelope; wire size is the stored event wire_body length.",
+      "percentiles": "Nearest rank on sorted samples: rank = ceil(p*n), one-based; p50, p95, and p99 are reported.",
+      "receiver_request_amplification": "Persisted receiver request rows divided by unique deliveries; receiver effects are counted separately.",
+      "request_retry_policy": "The benchmark sends each planned idempotency key once; failed and uncertain requests are recorded and never replaced with new keys.",
+      "retry_amplification": "Persisted attempts divided by unique deliveries; an attempt row can exist even if the worker dies before sending HTTP.",
+      "unfinished_denominator": "Pending and in-flight deliveries at the final database snapshot; dead deliveries are reported separately."
+    }
+  },
+  "reconciliation": {
+    "api_response_event_ids_match_database": true,
+    "api_returned_delivery_ids_match_database": true,
+    "delivery_count_matches_accepted_events": true,
+    "receiver_scenarios_are_normal_with_dedupe": true,
+    "receiver_operations_match_deliveries": true,
+    "receiver_effects_are_deduplicated_per_operation": true,
+    "expected_deliveries": 400,
+    "issues": [],
+    "passed": true
+  },
+  "raw_sample_files": {
+    "report": "artifacts/bench/task41-setops-1-20261217/report.json",
+    "ingest_samples": "artifacts/bench/task41-setops-1-20261217/ingest_samples.csv",
+    "delivery_samples": "artifacts/bench/task41-setops-1-20261217/delivery_samples.csv"
+  },
+  "limitations": [
+    "Finite closed-loop local workload; this run does not establish maximum sustainable throughput.",
+    "API, worker, PostgreSQL, and receivers share one local host; receiver scenario-row locks and shared database work affect the measured path.",
+    "Each planned ingest key is sent once. Failed or uncertain requests are reported and reconciled from PostgreSQL without replacement keys."
+  ]
+}

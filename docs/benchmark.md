@@ -62,3 +62,40 @@ make benchmark BENCHMARK_RUN_ID=task26-measured-1-20261112 BENCHMARK_EVENTS=200 
 make benchmark BENCHMARK_RUN_ID=task26-measured-2-20261112 BENCHMARK_EVENTS=200 BENCHMARK_PRODUCER_CONCURRENCY=4 BENCHMARK_PAYLOAD_BYTES=1024 BENCHMARK_TIMEOUT=180s
 make benchmark BENCHMARK_RUN_ID=task26-measured-3-20261112 BENCHMARK_EVENTS=200 BENCHMARK_PRODUCER_CONCURRENCY=4 BENCHMARK_PAYLOAD_BYTES=1024 BENCHMARK_TIMEOUT=180s
 ```
+
+## Batch claim profile
+
+On December 17, 2026, the [claim benchmark](../internal/store/claims_benchmark_test.go) measured the worker path from selecting due rows to loading their payloads. Each timed operation claimed a full batch from one destination against PostgreSQL 17.11 on Docker Desktop, accessed from Go 1.27.3 on an Apple M5. The fixture used fresh events, one serial connection and an untimed warm-up batch. A pgx tracer counted query calls including transaction control, without logging arguments. This count measures client calls, not network packets.
+
+| Deliveries per batch | Calls before → after | Median ms per batch before → after | Allocations per batch before → after |
+| ---: | ---: | ---: | ---: |
+| 1 | 7 → 5 | 1.54 → 1.23 | 104 → 86 |
+| 8 | 28 → 5 | 5.25 → 1.31 | 532 → 237 |
+| 32 | 100 → 5 | 18.14 → 1.70 | 1,996 → 752 |
+
+Each timing is the median of three run averages, 20 operations per run. See [baseline output](../artifacts/bench/task41-claims-20261217/before.txt) and [batched output](../artifacts/bench/task41-claims-20261217/setops.txt). With the [test PostgreSQL connection](verification-matrix.md) configured, run the following from the repository root.
+
+```sh
+go test -tags integration ./internal/store -run '^$' -bench '^BenchmarkClaimDue$' -benchtime=20x -count=3 -benchmem
+```
+
+Previously, each delivery required a separate update, attempt insert and payload lookup. The [claim repository](../internal/store/claims.go) now begins a transaction, locks due rows, updates deliveries and inserts attempts in one statement, commits, then reads immutable payloads in one query. It samples the database clock once after acquiring locks. PostgreSQL assigns fresh UUIDs per row. The statement carries each row's position through the update to restore due order. The worker matches payloads by delivery ID. A missing attempt rolls back the batch. A failed payload read after commit leaves leases for recovery and returns no work to send.
+
+This reduces repeated calls at the cost of more complex SQL. A batch of 32 exercises the repository limit. The default worker has four slots split between dedicated and shared work, so the largest batch result cannot predict normal delivery latency.
+
+### Matched end-to-end runs
+
+Two isolated Compose projects each started with a fresh volume. Each ran one excluded 20-event warm-up ([before](../artifacts/bench/task41-before-warm-20261217/report.json), [after](../artifacts/bench/task41-setops-warm-20261217/report.json)) followed by three 200-event runs. Use the `make benchmark` settings above with a fresh run ID per invocation. Both used four producers, 1,024-byte ingest requests, two normal deduplicating destinations, four worker slots with default destination limits, a 250 ms poll interval and a 180 s deadline. Every linked report includes machine and container settings, image IDs, per-destination metrics, wire sizes and adjacent CSV samples.
+
+| Run | Accepted events/s | API p95 ms | Initial queue p95 ms | Acknowledgment p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| [Before 1](../artifacts/bench/task41-before-1-20261217/report.json) | 2,755 | 2.19 | 304.65 | 306.34 |
+| [Before 2](../artifacts/bench/task41-before-2-20261217/report.json) | 2,281 | 2.42 | 333.07 | 334.65 |
+| [Before 3](../artifacts/bench/task41-before-3-20261217/report.json) | 2,809 | 1.97 | 406.44 | 408.36 |
+| [After 1](../artifacts/bench/task41-setops-1-20261217/report.json) | 2,748 | 1.93 | 292.65 | 294.44 |
+| [After 2](../artifacts/bench/task41-setops-2-20261217/report.json) | 2,096 | 2.87 | 277.87 | 279.55 |
+| [After 3](../artifacts/bench/task41-setops-3-20261217/report.json) | 2,880 | 1.83 | 390.66 | 392.02 |
+
+The six measured runs reconciled 1,200 accepted events, 2,400 successful deliveries, 2,400 attempts, 2,400 receiver requests and 2,400 effects. No failures or unfinished deliveries occurred. The median of the three acknowledgment p95 values moved from 334.65 to 294.44 ms. Median ingest rates were similar at 2,755 and 2,748 events/s. These short runs share one host, database and receiver scenario rows. Poll timing can dominate queue delay. The ranges overlap, so the data cannot establish a sustained throughput gain or a repeatable end-to-end latency reduction.
+
+Both sets report the same local parent and a dirty worktree because measurements preceded the draft commit. For reproduction use the parent version of `internal/store/claims.go` with the benchmark harness for the baseline. The SHA-256 hashes of that file are `8e391088d416e79f4c1542cedf068e714db86f75f7451f9d60c210199e90f03c` before and `c18d7af472cda4c2a946903c7e78353d45d183d5a60f4ea29b1a27d19375b937` after.

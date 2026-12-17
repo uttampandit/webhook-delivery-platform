@@ -117,41 +117,84 @@ func (r *ClaimRepository) claimDue(ctx context.Context, freeSlots int, destinati
 		}
 		return claims, nil
 	}
-	var now time.Time
-	if err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
+	// The preceding SELECT already holds all row locks. Evaluate the clock
+	// once for the whole batch, then derive attempts from the updated rows.
+	rows, err = tx.Query(ctx, persistClaims, ids, r.lease.Microseconds())
+	if err != nil {
 		return nil, ErrClaimUnavailable
 	}
-	for _, id := range ids {
-		token, _, err := newEventUUID()
-		if err != nil {
-			return nil, ErrClaimUnavailable
-		}
-		attemptID, _, err := newEventUUID()
-		if err != nil {
-			return nil, ErrClaimUnavailable
-		}
-		c := delivery.ClaimedDelivery{DeliveryID: id, AttemptID: attemptID, ClaimToken: token, StartedAt: now}
-		err = tx.QueryRow(ctx, `UPDATE deliveries SET status='in_flight',generation=generation+1,claim_token=$2,lease_until=$3::timestamptz+($4::bigint * interval '1 microsecond'),cycle_attempt_count=cycle_attempt_count+1,lifetime_attempt_count=lifetime_attempt_count+1,updated_at=$3 WHERE id=$1 RETURNING event_id::text,cycle_no,cycle_attempt_count,lifetime_attempt_count,generation,lease_until,next_attempt_at`, id, token, now, r.lease.Microseconds()).Scan(&c.EventID, &c.CycleNo, &c.CycleAttemptNo, &c.AttemptNo, &c.Generation, &c.LeaseUntil, &c.ScheduledAt)
-		if err != nil {
-			return nil, ErrClaimUnavailable
-		}
-		tag, err := tx.Exec(ctx, `INSERT INTO attempts(id,delivery_id,attempt_no,cycle_no,cycle_attempt_no,generation,claim_token,outcome,started_at) VALUES($1,$2,$3,$4,$5,$6,$7,'running',$8)`, c.AttemptID, c.DeliveryID, c.AttemptNo, c.CycleNo, c.CycleAttemptNo, c.Generation, c.ClaimToken, now)
-		if err != nil || tag.RowsAffected() != 1 {
+	for rows.Next() {
+		var c delivery.ClaimedDelivery
+		if err = rows.Scan(&c.DeliveryID, &c.EventID, &c.AttemptID, &c.ClaimToken, &c.CycleNo, &c.CycleAttemptNo, &c.AttemptNo, &c.Generation, &c.LeaseUntil, &c.ScheduledAt, &c.StartedAt); err != nil {
+			rows.Close()
 			return nil, ErrClaimUnavailable
 		}
 		claims = append(claims, c)
 	}
+	if rows.Err() != nil || len(claims) != len(ids) {
+		return nil, ErrClaimUnavailable
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, ErrClaimCommitUnknown
 	}
-	// Immutable body and snapshots are loaded only after releasing row locks.
+
+	// Only fetch immutable data after commit. Match by ID, since the join
+	// can return rows in any order. Never expose a partially loaded batch.
+	byID := make(map[string]*delivery.ClaimedDelivery, len(claims))
 	for i := range claims {
-		c := &claims[i]
-		err = r.pool.QueryRow(ctx, `SELECT d.url_snapshot,d.key_ref_snapshot,e.wire_body,e.created_at FROM deliveries d JOIN events e ON e.tenant_id=d.tenant_id AND e.id=d.event_id WHERE d.id=$1`, c.DeliveryID).Scan(&c.URLSnapshot, &c.KeyRefSnapshot, &c.WireBody, &c.EventCreatedAt)
-		if err != nil {
+		byID[claims[i].DeliveryID] = &claims[i]
+	}
+	rows, err = r.pool.Query(ctx, loadClaimBodies, ids)
+	if err != nil {
+		return nil, ErrClaimUnavailable
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, url, key string
+		var body []byte
+		var created time.Time
+		if err = rows.Scan(&id, &url, &key, &body, &created); err != nil {
 			return nil, ErrClaimUnavailable
 		}
-		c.WireBody = append([]byte(nil), c.WireBody...)
+		c := byID[id]
+		if c == nil {
+			return nil, ErrClaimUnavailable
+		}
+		c.URLSnapshot, c.KeyRefSnapshot, c.WireBody, c.EventCreatedAt = url, key, body, created
+		delete(byID, id)
+	}
+	if rows.Err() != nil || len(byID) != 0 {
+		return nil, ErrClaimUnavailable
 	}
 	return claims, nil
 }
+
+// WITH ORDINALITY preserves the due-time and ID order from the lock query.
+// Only an inserted attempt can produce a claim in the result.
+const persistClaims = `
+WITH selected AS (
+ SELECT id,ord FROM unnest($1::text[]::uuid[]) WITH ORDINALITY AS s(id,ord)
+), stamp AS (
+ SELECT clock_timestamp() AS t
+), claimed AS (
+ UPDATE deliveries d SET status='in_flight', generation=d.generation+1,
+  claim_token=gen_random_uuid(), lease_until=stamp.t+($2::bigint * interval '1 microsecond'),
+  cycle_attempt_count=d.cycle_attempt_count+1, lifetime_attempt_count=d.lifetime_attempt_count+1,
+  updated_at=stamp.t
+ FROM selected,stamp WHERE d.id=selected.id
+ RETURNING d.id,d.event_id,d.cycle_no,d.cycle_attempt_count,d.lifetime_attempt_count,
+  d.generation,d.claim_token,d.lease_until,d.next_attempt_at,d.updated_at,selected.ord
+), started AS (
+ INSERT INTO attempts(id,delivery_id,attempt_no,cycle_no,cycle_attempt_no,generation,claim_token,outcome,started_at)
+ SELECT gen_random_uuid(),id,lifetime_attempt_count,cycle_no,cycle_attempt_count,generation,claim_token,'running',updated_at
+ FROM claimed ORDER BY ord
+ RETURNING id,delivery_id
+)
+SELECT c.id::text,c.event_id::text,a.id::text,c.claim_token::text,c.cycle_no,
+ c.cycle_attempt_count,c.lifetime_attempt_count,c.generation,c.lease_until,c.next_attempt_at,c.updated_at
+FROM claimed c JOIN started a ON a.delivery_id=c.id ORDER BY c.ord`
+
+const loadClaimBodies = `
+SELECT d.id::text,d.url_snapshot,d.key_ref_snapshot,e.wire_body,e.created_at
+FROM deliveries d JOIN events e ON e.tenant_id=d.tenant_id AND e.id=d.event_id
+WHERE d.id=ANY($1::text[]::uuid[])`

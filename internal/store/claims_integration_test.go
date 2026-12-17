@@ -18,7 +18,7 @@ import (
 	"github.com/uttampandit/webhook-delivery-platform/internal/testutil"
 )
 
-func claimFixture(t *testing.T, ctx context.Context, n int) (*pgxpool.Pool, *ClaimRepository, []string) {
+func claimFixture(t testing.TB, ctx context.Context, n int) (*pgxpool.Pool, *ClaimRepository, []string) {
 	t.Helper()
 	db, err := testutil.NewDatabase(ctx, t)
 	if err != nil {
@@ -529,4 +529,53 @@ func TestSingleSlotFairnessPostgreSQL(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM deliveries WHERE status='succeeded' AND lifetime_attempt_count=1").Scan(&succeeded); err != nil || succeeded != len(want) {
 		t.Fatalf("succeeded once=%d err=%v", succeeded, err)
 	}
+}
+
+func TestBatchClaimMappingAndQueryBudget(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool, _, ids := claimFixture(t, ctx, MaxClaimSlots)
+	// Distinct bytes expose crossed payloads even if every row was returned.
+	claimExec(t, ctx, pool, `UPDATE events e SET wire_body=convert_to(d.id::text,'UTF8')
+ FROM deliveries d WHERE e.id=d.event_id`)
+	cfg := pool.Config()
+	profile := &claimProfile{}
+	cfg.ConnConfig.Tracer = profile
+	traced, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer traced.Close()
+	repo, err := NewClaimRepository(traced, 30*time.Second, 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := mustClaim(t, ctx, repo, MaxClaimSlots)
+	if len(claims) != len(ids) || profile.calls > 5 {
+		t.Fatalf("got %d claims in %d database calls", len(claims), profile.calls)
+	}
+	for i, c := range claims {
+		if c.DeliveryID != ids[i] || string(c.WireBody) != ids[i] || !c.StartedAt.Equal(claims[0].StartedAt) {
+			t.Fatalf("wrong order, wire bytes or timestamp at position %d", i)
+		}
+	}
+}
+
+func TestSkippedAttemptRollsBackBatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pool, repo, _ := claimFixture(t, ctx, 2)
+	// Returning NULL suppresses a row without a SQL error. The worker must
+	// still detect the missing attempt and roll back both delivery updates.
+	claimExec(t, ctx, pool, `CREATE FUNCTION skip_one_attempt() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN
+ IF NEW.delivery_id=(SELECT id FROM deliveries ORDER BY id LIMIT 1) THEN RETURN NULL; END IF;
+ RETURN NEW;
+ END $$;
+ CREATE TRIGGER skip_one BEFORE INSERT ON attempts FOR EACH ROW EXECUTE FUNCTION skip_one_attempt()`)
+	claims, err := repo.ClaimDue(ctx, 2)
+	if !errors.Is(err, ErrClaimUnavailable) || claims != nil {
+		t.Fatalf("incomplete attempt batch exposed %d claims, err=%v", len(claims), err)
+	}
+	assertClaimsUntouched(t, ctx, pool, 2)
 }

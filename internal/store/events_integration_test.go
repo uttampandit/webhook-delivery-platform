@@ -358,7 +358,7 @@ func sameStrings(first, second []string) bool {
 	return true
 }
 
-func applyEventSchema(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+func applyEventSchema(t testing.TB, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 	_, currentFile, _, ok := runtime.Caller(0)
 	if !ok {

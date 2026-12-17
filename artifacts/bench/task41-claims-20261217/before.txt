@@ -1,0 +1,15 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/uttampandit/webhook-delivery-platform/internal/store
+cpu: Apple M5
+BenchmarkClaimDue/slots=1-10         	      20	   1404694 ns/op	         7.000 queries/op	    6368 B/op	     104 allocs/op
+BenchmarkClaimDue/slots=1-10         	      20	   1982448 ns/op	         7.000 queries/op	    6380 B/op	     104 allocs/op
+BenchmarkClaimDue/slots=1-10         	      20	   1537396 ns/op	         7.000 queries/op	    6370 B/op	     104 allocs/op
+BenchmarkClaimDue/slots=8-10         	      20	   5160788 ns/op	        28.00 queries/op	   33324 B/op	     532 allocs/op
+BenchmarkClaimDue/slots=8-10         	      20	   5351944 ns/op	        28.00 queries/op	   33326 B/op	     532 allocs/op
+BenchmarkClaimDue/slots=8-10         	      20	   5250688 ns/op	        28.00 queries/op	   33322 B/op	     532 allocs/op
+BenchmarkClaimDue/slots=32-10        	      20	  18336542 ns/op	       100.0 queries/op	  125876 B/op	    1996 allocs/op
+BenchmarkClaimDue/slots=32-10        	      20	  18142148 ns/op	       100.0 queries/op	  125869 B/op	    1996 allocs/op
+BenchmarkClaimDue/slots=32-10        	      20	  17927444 ns/op	       100.0 queries/op	  125865 B/op	    1996 allocs/op
+PASS
+ok  	github.com/uttampandit/webhook-delivery-platform/internal/store	7.435s
