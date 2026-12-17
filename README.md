@@ -160,6 +160,8 @@ The recording helper writes the unedited command and output transcript beneath `
 
 Run `go run ./cmd/monitor check` to read GitHub Status and recent public runs for Verify, Prometheus, Moby, Cilium and Helm. This optional host command prints a one-time summary without credentials or a database. [Source selection, sample results and limits](docs/monitoring.md).
 
+With a migrated and seeded PostgreSQL database, [save GitHub Status history](docs/monitoring.md#save-github-status-history) using `go run ./cmd/monitor sync`. Inspect a saved incident offline with `go run ./cmd/monitor timeline INCIDENT_ID`. Imports run on demand and retain corrections without sending alerts.
+
 ## Verification
 
 The [Verify workflow](.github/workflows/verify.yml) runs the same release checks on pull requests and pushes to `main`. You can also select **Actions → Verify → Run workflow**. Each run creates fresh credentials and a separate PostgreSQL database. See the [CI guide](docs/release-checklist.md#github-actions) for the checks and how to reproduce a failure.

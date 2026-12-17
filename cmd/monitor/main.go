@@ -1,35 +1,100 @@
-// Command monitor checks a fixed set of public data sources on demand.
+// Command monitor checks public data or imports GitHub Status on demand.
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
+	"syscall"
+	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/uttampandit/webhook-delivery-platform/internal/config"
 	"github.com/uttampandit/webhook-delivery-platform/internal/monitor"
+	"github.com/uttampandit/webhook-delivery-platform/internal/store"
 )
 
 func main() { os.Exit(run()) }
 
 func run() int {
-	if len(os.Args) != 2 || os.Args[1] != "check" {
-		fmt.Fprintln(os.Stderr, "Usage: monitor check")
+	args := os.Args[1:]
+	if !(len(args) == 1 && (args[0] == "check" || args[0] == "sync") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
+		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | timeline INCIDENT_ID")
 		return 2
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	checks := monitor.Check(ctx)
 	enc := json.NewEncoder(os.Stdout)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(checks); err != nil {
-		return 1
-	}
-	for _, check := range checks {
-		if check.Error != "" {
+	if args[0] == "check" {
+		checks := monitor.Check(ctx)
+		if err := enc.Encode(checks); err != nil {
 			return 1
 		}
+		for _, check := range checks {
+			if check.Error != "" {
+				return 1
+			}
+		}
+		return 0
+	}
+	ctx, cancel := context.WithTimeout(ctx, 75*time.Second)
+	defer cancel()
+	url := os.Getenv("DATABASE_URL")
+	cfg, err := pgxpool.ParseConfig(url)
+	if url == "" || err != nil {
+		fmt.Fprintln(os.Stderr, "A valid DATABASE_URL is required.")
+		return 2
+	}
+	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "3000"
+	cfg.ConnConfig.ConnectTimeout = 3 * time.Second
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		return databaseError(err)
+	}
+	defer pool.Close()
+	if args[0] == "timeline" {
+		data, err := store.GitHubTimeline(ctx, pool, config.TenantID, args[1])
+		if err != nil {
+			return databaseError(err)
+		}
+		if enc.Encode(data) != nil {
+			return 1
+		}
+		return 0
+	}
+	open, err := store.OpenGitHubIncidents(ctx, pool, config.TenantID)
+	if err != nil {
+		return databaseError(err)
+	}
+	feed, err := monitor.FetchHistory(ctx, open)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "GitHub Status fetch failed. No checkpoint advanced.")
+		return 1
+	}
+	report, err := store.SyncGitHub(ctx, pool, config.TenantID, feed)
+	if err != nil {
+		return databaseError(err)
+	}
+	if enc.Encode(report) != nil || report.Gap != "" {
+		return 1
 	}
 	return 0
+}
+
+func databaseError(err error) int {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		fmt.Fprintln(os.Stderr, "Incident not found.")
+	case errors.Is(err, store.ErrOlderFeed):
+		fmt.Fprintln(os.Stderr, "Older GitHub Status snapshot ignored.")
+	default:
+		fmt.Fprintln(os.Stderr, "Monitor storage unavailable. Check DATABASE_URL, migrations and tenant seed.")
+	}
+	return 1
 }

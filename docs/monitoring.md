@@ -38,3 +38,24 @@ go test -race ./internal/monitor
 ```
 
 The [fixtures](../internal/monitor/testdata) are synthetic. Tests use loopback HTTP servers only. Real source availability is independent of the application release checks.
+
+## Save GitHub Status history
+
+Use a migrated, seeded PostgreSQL database. With the project's generated local `.env` and default Compose setup, run the following from the repository root. The host development URL in that file points to a different database, so the subshell selects Compose explicitly.
+
+```sh
+make up
+(
+  . ./.env
+  export DATABASE_URL="postgres://${POSTGRES_USER:-webhook}:${POSTGRES_PASSWORD:?}@127.0.0.1:${PG_HOST_PORT:-5432}/webhook_compose_dev?sslmode=disable"
+  go run ./cmd/monitor sync
+  # Replace this sample ID with one from incident_ids.
+  go run ./cmd/monitor timeline d3qyz0m9fr1n
+)
+```
+
+Each `sync` imports one recent page (up to 50 incidents) and checks up to five missing open incidents individually. The first import is labeled `history`. Later runs use `catchup`. No background process starts and no CI runs, webhook events or alerts are created. The read-only `timeline` works offline with local PostgreSQL.
+
+Try syncing twice. On an unchanged feed both `new_updates` and `new_revisions` should drop to zero. An edit can add a revision under an existing update ID. Revisions include each update's first version. PostgreSQL saves the rows and the checkpoint (the last complete scan) in one transaction, so rerunning after an interruption is safe. Timelines retain component IDs, source states, UTC times and summaries limited to 240 characters. There is no automatic pruning.
+
+A nonzero exit with a JSON `gap` means the scan saved available data but held the checkpoint back. Look for missing incidents, omitted updates or an unresolved incident that could not be verified. Retry later. Disappearance alone never resolves an incident. A later complete scan clears the current gap and retains `first_gap_at`. The feed can roll over during downtime, so even a complete scan cannot establish an exhaustive history. A failed page fetch or older snapshot leaves storage unchanged.

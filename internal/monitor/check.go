@@ -1,4 +1,4 @@
-// Package monitor reads a bounded public sample. It never imports or persists it.
+// Package monitor reads bounded public source data.
 package monitor
 
 import (
