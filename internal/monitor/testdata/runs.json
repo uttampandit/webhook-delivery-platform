@@ -1,0 +1,7 @@
+{
+  "workflow_runs": [
+    {"id": 1, "repository": {"id": 100}, "workflow_id": 42, "head_branch": "main", "run_attempt": 1, "status": "completed", "conclusion": "success", "updated_at": "2026-01-02T09:03:00Z"},
+    {"id": 2, "repository": {"id": 100}, "workflow_id": 42, "head_branch": "main", "run_attempt": 2, "status": "completed", "conclusion": "failure", "updated_at": "2026-01-02T10:17:00+01:00", "head_commit": {"message": "Synthetic private text"}},
+    {"id": 3, "repository": {"id": 100}, "workflow_id": 42, "head_branch": "main", "run_attempt": 1, "status": "completed", "conclusion": "cancelled", "updated_at": "2026-01-02T09:08:00Z"}
+  ]
+}

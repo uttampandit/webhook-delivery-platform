@@ -1,0 +1,40 @@
+# Public CI source check
+
+Run this one-shot diagnostic from the repository root with Go installed and internet access.
+
+```sh
+go run ./cmd/monitor check
+```
+
+No Docker, database, GitHub token or `.env` is required. The command checks [GitHub Status](https://www.githubstatus.com/api) and five public [Actions workflow run lists](https://docs.github.com/en/rest/actions/workflow-runs). It makes one request per source on a normal run, using a ten-second timeout per request and a two MiB decoded body limit. It accepts no URLs, follows no redirects and sends no credentials. Only the fixed links, UTC timestamps, counts and error codes appear in the report. The command does not start a monitor, store events, read build logs, send notifications or infer a cause for any failure.
+
+## Reading the result
+
+- `checked_at` is when this local check finished or was deferred. `latest_update` is the status page update time or the newest run update in that sample. An empty workflow sample has no latest update.
+- `sampled` counts up to 20 completed runs on the selected branch. Each contributes to exactly one outcome. `reruns` counts the subset whose current attempt exceeds one. Earlier attempts are outside this sample.
+- A failed build is a valid observation. An unavailable, malformed, oversized or mismatched source gives a nonzero command exit and a per-source error. Missing counts mean unknown. Other sources continue unless the GitHub API needs a pause.
+- On HTTP 403, 429, a zero remaining quota or a Retry-After header, subsequent requests to that origin are deferred. Check `retry_at` if present. Avoid repeated manual runs. GitHub's [anonymous allowance](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) is shared by IP. A successful check consumes five Actions requests.
+
+## Why these workflows
+
+On December 17, 2026, we screened the most recent 100 default-branch workflow runs per candidate in nine public repositories. We looked for regular runs, identifiable dependencies, readable failed steps and a useful range of successes and failures. Then we compared individual workflows using up to 20 completed runs each and inspected selected [attempt-specific job summaries](https://docs.github.com/en/rest/actions/workflow-jobs). These windows span different periods. They do not measure comparative reliability.
+
+| Public workflow | Branch | Success / failure / cancelled | What it adds |
+| --- | --- | --- | --- |
+| [This project's Verify](https://github.com/uttampandit/webhook-delivery-platform/actions/workflows/verify.yml) | main | 2 / 0 / 0 | First-party baseline. Most release checks share one step, so the exact failed dependency may be unknown. |
+| [Prometheus CI](https://github.com/prometheus/prometheus/actions/workflows/ci.yml) | main | 12 / 8 / 0 | [Go test failures](https://github.com/prometheus/prometheus/actions/runs/50024325839) help test whether a correlator avoids blaming the network for an unrelated failure. |
+| [Moby BuildKit](https://github.com/moby/moby/actions/workflows/buildkit.yml) | master | 13 / 6 / 1 | Separate [checkout](https://github.com/moby/moby/actions/runs/49825633012) and [test](https://github.com/moby/moby/actions/runs/49352544272) stages across container builds. A BuildKit failure by itself says nothing about Docker Hub availability. |
+| [Cilium integration tests](https://github.com/cilium/cilium/actions/workflows/integration-test.yaml) | main | 19 / 1 / 0 | [Linux integration jobs](https://github.com/cilium/cilium/actions/runs/49884183122) spanning multiple architectures. Several failed jobs can belong to the same run. |
+| [Helm registry tests](https://github.com/helm/helm/actions/workflows/e2e-registries.yml) | main | 20 / 0 / 0 | [Separate Docker Hub, GHCR, GitLab and Quay jobs](https://github.com/helm/helm/actions/runs/49988560270) let us distinguish affected and unaffected registries. |
+
+The credential-free check at 10:49 UTC returned 50 incidents and 342 updates from [GitHub Status](https://www.githubstatus.com/api/v2/incidents.json), plus 82 completed workflow runs. Those samples are independent. The counts establish source availability only. These projects have no affiliation with this monitor.
+
+Kubernetes, Grafana and Gitea samples were dominated by automation or administrative workflows. Traefik's sample offered less completed integration-test evidence. Containerd's nightly workflow overlapped the container coverage and had 19 successes and one cancellation in the detailed sample. The selected set prioritizes interpretable job boundaries over repository popularity.
+
+## Offline tests
+
+```sh
+go test -race ./internal/monitor
+```
+
+The [fixtures](../internal/monitor/testdata) are synthetic. Tests use loopback HTTP servers only. Real source availability is independent of the application release checks.

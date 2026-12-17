@@ -9,6 +9,7 @@ state/.compose-smoke-event.json
 !/docs/observability.md
 !/docs/demo.md
 !/docs/benchmark.md
+!/docs/monitoring.md
 !/docs/architecture.md
 !/docs/operations.md
 !/docs/limitations.md

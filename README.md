@@ -156,6 +156,10 @@ bash scripts/demo-recording.sh
 
 The recording helper writes the unedited command and output transcript beneath `artifacts/demo/recording-*/`. For a shortened walkthrough, use prepared report IDs and label any cuts around real retry/backoff waits. Keep the browser recording paused while entering the API token. For individual control, publish, wait, and replay operations, see [the demo walkthrough](docs/demo.md); replay requires an explicit nonsecret request key, and wait checks every selected delivery before reporting the requested state.
 
+## Check public CI sources
+
+Run `go run ./cmd/monitor check` to read GitHub Status and recent public runs for Verify, Prometheus, Moby, Cilium and Helm. This optional host command prints a one-time summary without credentials or a database. [Source selection, sample results and limits](docs/monitoring.md).
+
 ## Verification
 
 The [Verify workflow](.github/workflows/verify.yml) runs the same release checks on pull requests and pushes to `main`. You can also select **Actions → Verify → Run workflow**. Each run creates fresh credentials and a separate PostgreSQL database. See the [CI guide](docs/release-checklist.md#github-actions) for the checks and how to reproduce a failure.
