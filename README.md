@@ -1,8 +1,10 @@
 # Webhook Delivery & Replay Platform
 
-A local backend project for accepting events, delivering signed webhooks to independent destinations, recovering abandoned work, and replaying exhausted deliveries.
+[![Verify](https://github.com/uttampandit/webhook-delivery-platform/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/uttampandit/webhook-delivery-platform/actions/workflows/verify.yml)
 
-The platform includes an authenticated dashboard, per-destination delivery timelines, synthetic event creation, and dead-delivery replay controls. Docker Compose runs the API, worker, PostgreSQL, and two synthetic receivers locally. Real process-crash tests, reproducible failure scenarios, and a finite benchmark document its behavior; see the [release checklist](docs/release-checklist.md) and [deployment plan](docs/deployment-plan.md). The current configuration supports one operator and fixed destinations.
+What happens if a webhook receiver commits an order and the worker crashes before recording the response? This local Go and PostgreSQL platform retries the delivery with the same operation ID. The demo receiver can use that ID to prevent a second business effect.
+
+[Run locally](#run-locally) · [Design decisions](docs/interview.md) · [Crash tests](tests/crash/crash_test.go) · [Benchmark results](docs/benchmark.md#batch-claim-profile) · [Limitations](docs/limitations.md)
 
 ## Watch the outage demo
 
@@ -11,6 +13,12 @@ Fulfillment returns HTTP 503 while notification keeps delivering. Watch both que
 [![Delivery activity dashboard during the outage walkthrough](artifacts/demo/webhook-outage-walkthrough/outage-poster.jpg)](artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.mp4)
 
 [Download the captioned MP4](artifacts/demo/webhook-outage-walkthrough/outage-walkthrough.mp4) · [Run the same drill locally](docs/demo.md#destination-outage-under-traffic)
+
+### Compare two receivers during recovery
+
+![One minute of delivery history showing fulfillment failures and uninterrupted notification acknowledgments](artifacts/demo/delivery-history/outage.png)
+
+Both queues are clear in this snapshot after repeated local outage drills. The selected five seconds show **seven failed fulfillment attempts** and **zero failed notification attempts**. A retry can later succeed, so the failed attempt count can remain positive after the backlog drains. Green bars count acknowledged deliveries and orange bars count failed attempts.
 
 ## What it does
 
@@ -72,7 +80,7 @@ If `.env` already exists, keep it and skip `make init-env`; the helper refuses t
 
 ### Explain a delivery incident
 
-In **Delivery activity**, open the clock button, choose a preset or use **Custom range** and apply 1–1,440 whole minutes. The rolling window defaults to five minutes and resets on reload. Backlog and stopped deliveries reflect current state across all time ranges. Open the stopped count for all unresolved deliveries or select exhausted retries, permanent HTTP errors, or configuration failures. Open an event to inspect the attempt history and replay a dead delivery after checking receiver records. A scheduled replay leaves the stopped list and returns to the backlog until it finishes. Click **Explain incident** after running an outage or failure scenario. Follow the numbered links in the explanation to open the matching attempt in event history. **View delivery attempts** lists the full evidence. The report covers up to five failures and five acknowledgments per destination from the selected time range.
+In **Delivery activity**, open the clock button, choose a preset or use **Custom range** and apply 1–1,440 whole minutes. The rolling window defaults to five minutes and resets on reload. Hover over an interval to preview it, or select it with a click, tap or the arrow keys. Both cards use the same scale and interval. Backlog and stopped deliveries reflect current state across all time ranges. Open the stopped count for all unresolved deliveries or select exhausted retries, permanent HTTP errors, or configuration failures. Open an event to inspect the attempt history and replay a dead delivery after checking receiver records. A scheduled replay leaves the stopped list and returns to the backlog until it finishes. Click **Explain incident** after running an outage or failure scenario. Follow the numbered links in the explanation to open the matching attempt in event history. **View delivery attempts** lists the full evidence. The report covers up to five failures and five acknowledgments per destination from the selected time range.
 
 Set the provider in the private `.env` file, then apply it to a running stack with `docker compose up -d --build api`.
 

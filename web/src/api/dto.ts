@@ -17,6 +17,7 @@ export type IncidentExplanationDto = {
 };
 
 export type DestinationActivityDto = {
+  history: { acknowledged: number; failed_attempts: number }[];
   code: string;
   failures: { cause: string; count: number; last_at: string }[];
   backlog: number;

@@ -4,7 +4,13 @@ The platform accepts events into PostgreSQL and delivers signed webhooks indepen
 
 The central failure boundary is a receiver committing an effect before the sender records acknowledgment. Real worker-crash tests reproduce this window: recovery can issue a second request with the same operation ID, while receiver-side transactional deduplication prevents a second effect. Sender fencing protects database writes; it cannot undo an issued HTTP request.
 
-Three bounded 200-event benchmark runs reconcile events, attempts, and receiver effects. They describe a finite local workload. The current deployment uses one operator, fixed destinations, and a single Compose host; see [limitations](limitations.md) for operational boundaries.
+## Five-minute project walkthrough
+
+1. **Accept an order.** Show one event targeting both receivers. Explain why the API waits for the event and both delivery records to commit before returning 202. Retry the same request with the same key, then explain what a changed payload would do.
+2. **Isolate a receiver.** [Run the outage drill](demo.md#destination-outage-under-traffic) and set Delivery activity to one minute. Select an orange interval and compare the notification card. Explain how [reserved and shared slots](architecture.md#destination-limits-and-fair-scheduling) keep the healthy receiver moving. With only one slot, the next request must wait.
+3. **Trace recovery.** Open HTTP 503 and inspect the matching attempts. Contrast an explicit failure with a [worker crash after the receiver commits](../tests/crash/crash_test.go). A replacement worker can send again. Show where the operation ID stays stable and why fencing alone cannot prevent duplicate effects.
+4. **Defend the measurement.** [Profiling](benchmark.md#batch-claim-profile) found 100 database calls for a full 32-row claim. Batching reduced that to five while preserving commit boundaries. The default worker has only four slots. The six local end-to-end runs reconciled 2,400 deliveries and showed similar median ingest rates. Avoid extrapolating the largest batch to production throughput.
+5. **State the boundary.** [Hosted verification](https://github.com/uttampandit/webhook-delivery-platform/actions/runs/50021717524) exercised PostgreSQL, crashes and restart recovery on Ubuntu. The demo runs locally with one operator, two fixed receivers and a shared database. See [limitations](limitations.md).
 
 ## Architecture decisions
 

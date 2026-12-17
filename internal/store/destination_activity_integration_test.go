@@ -33,7 +33,7 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 		t.Fatalf("initial snapshot=%+v err=%v", empty, err)
 	}
 	for _, row := range empty.Items {
-		if row.Backlog != 0 || row.OldestBacklogMs != nil || row.Exhausted != 0 ||
+		if row.History != [12]ActivityInterval{} || row.Backlog != 0 || row.OldestBacklogMs != nil || row.Exhausted != 0 ||
 			row.Acknowledged != 0 || row.AckLatencyP95Ms != nil || row.LastAcknowledgedAt != nil {
 			t.Fatalf("initial destination=%+v", row)
 		}
@@ -96,6 +96,9 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 	if err != nil || len(wide.Items) != 2 || wide.Items[1].Acknowledged != 3 {
 		t.Fatalf("expanded activity: %+v %v", wide, err)
 	}
+	if wide.Items[0].History[3].FailedAttempts != 1 || wide.Items[1].History[3].Acknowledged != 1 {
+		t.Fatalf("older outcomes missing from expanded history: %+v", wide.Items)
+	}
 	expanded, err := repo.ReadIncidentEvidence(ctx, tenantID, 600)
 	if err != nil || len(expanded.Attempts) != 6 {
 		t.Fatalf("expanded evidence: %+v %v", expanded, err)
@@ -109,6 +112,11 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 		t.Fatalf("current snapshot=%+v err=%v", current, err)
 	}
 	fulfillment, notification := current.Items[0], current.Items[1]
+	wantFailures := [12]ActivityInterval{9: {FailedAttempts: 2}, 10: {FailedAttempts: 1}, 11: {FailedAttempts: 1}}
+	wantNotifications := [12]ActivityInterval{9: {Acknowledged: 1}, 10: {Acknowledged: 1, FailedAttempts: 1}}
+	if fulfillment.History != wantFailures || notification.History != wantNotifications {
+		t.Fatalf("history fulfillment=%+v notification=%+v", fulfillment.History, notification.History)
+	}
 	if fulfillment.Code != "fulfillment" || fulfillment.Backlog != 1 || fulfillment.Exhausted != 1 || fulfillment.Stopped != 2 || fulfillment.PermanentHTTP != 1 ||
 		fulfillment.OldestBacklogMs == nil || *fulfillment.OldestBacklogMs < 120_000 || fulfillment.AckLatencyP95Ms != nil {
 		t.Fatalf("fulfillment activity=%+v", fulfillment)
@@ -236,3 +244,32 @@ func TestDestinationActivityPostgreSQL(t *testing.T) {
 }
 
 func intPointer(value int) *int { return &value }
+
+func TestActivityHistoryIncludesCausesOutsideTopFive(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	pool, _, ids := claimFixture(t, ctx, 8)
+	for i, id := range ids {
+		// Six distinct recent causes, one outside the day and one future timestamp.
+		age := []int{10, 11, 12, 13, 14, 15, 86401, -600}[i]
+		claimExec(t, ctx, pool, `INSERT INTO attempts
+ (id, delivery_id, attempt_no, cycle_no, cycle_attempt_no, generation, claim_token,
+ outcome, started_at, finished_at, http_status)
+ SELECT gen_random_uuid(), $1, 1, 1, 1, 1, gen_random_uuid(), 'http_failure',
+ t - interval '1 second', t, $2 FROM
+ (SELECT statement_timestamp() - make_interval(secs => $3::int) AS t) stamp`, id, 500+i, age)
+	}
+	for _, seconds := range []int{60, 2220, 86400} {
+		snapshot, err := NewAPIReadRepository(pool).ReadDestinationActivity(ctx, config.TenantID, seconds)
+		if err != nil || len(snapshot.Items) != 2 {
+			t.Fatalf("history: %v", err)
+		}
+		var total int64
+		for _, bin := range snapshot.Items[0].History {
+			total += bin.FailedAttempts
+		}
+		if total != 6 || len(snapshot.Items[0].Failures) != 5 || snapshot.Items[1].History != [12]ActivityInterval{} {
+			t.Fatalf("window %d, unexpected history: %+v", seconds, snapshot.Items)
+		}
+	}
+}

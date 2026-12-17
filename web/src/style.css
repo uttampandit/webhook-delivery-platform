@@ -1350,3 +1350,82 @@ h3 {
   margin: 0.8rem 0 0;
   font-weight: 700;
 }
+
+.history,
+.history-empty {
+  min-width: 0;
+  margin: 0.75rem 0;
+  padding: 0.8rem 0 0;
+  border: 0;
+  border-top: 1px solid #d3e0d7;
+  color: #43594e;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.history legend {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.history-heading,
+.history-axis,
+.history-reading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.3rem 0.75rem;
+}
+
+.history-heading strong {
+  color: #1d2925;
+  font-size: 0.85rem;
+}
+
+.history-plot {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  height: 4.8rem;
+  margin: 0.65rem 0 0.25rem;
+  border-bottom: 1px solid #b9cec1;
+  background: repeating-linear-gradient(#e2ebe5 0 1px, transparent 1px 50%);
+}
+
+.history-bin {
+  position: relative;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 2px;
+  padding-top: 0.35rem;
+  border-radius: 4px 4px 0 0;
+}
+
+.history-bin input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.history-bin[data-active="true"] { background-color: #dceae3; }
+.history-bin:has(:focus-visible) { outline: 2px solid #276c52; }
+.history-plot .history-bin span { width: 32%; border-radius: 2px 2px 0 0; }
+.history-ack { background: #237555; }
+.history-failed { background: #b74c27; }
+.history-axis { color: #53685d; font-size: 0.72rem; }
+.history-reading { justify-content: start; margin-top: 0.6rem; }
+.history-reading strong { flex-basis: 100%; }
+.history-reading i {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.3rem;
+  border-radius: 2px;
+}

@@ -6,10 +6,12 @@ import { DestinationActivity } from "./DestinationActivity";
 
 const timestamp = "2026-12-09T09:00:00Z";
 const empty: DestinationActivityDto = {
+  history: Array.from({ length: 12 }, () => ({ acknowledged: 0, failed_attempts: 0 })),
   code: "fulfillment", failures: [], backlog: 0, oldest_backlog_ms: null, exhausted: 0, stopped: 0, permanent_http: 0, local_configuration: 0,
   acknowledged: 0, ack_latency_p95_ms: null, last_acknowledged_at: null,
 };
 const acknowledged = {
+  history: empty.history.map((bin, index) => index === 11 ? { ...bin, acknowledged: 8 } : bin),
   acknowledged: 8, ack_latency_p95_ms: 250, last_acknowledged_at: timestamp,
 };
 function snapshot(...items: DestinationActivityDto[]): DestinationActivitySnapshotDto {
@@ -133,4 +135,24 @@ it("keeps stopped deliveries visible alongside successes even outside the failur
     fireEvent.click(screen.getByRole("button", { name: `View fulfillment ${label}` }));
     expect(select).toHaveBeenLastCalledWith({ destination: "fulfillment", kind });
   }
+});
+
+it("shows the most recent occupied interval and lets operators inspect earlier failures and quiet periods", async () => {
+  const history = acknowledged.history.map((point, index) =>
+    index === 2 ? { ...point, failed_attempts: 3 } : point);
+  vi.spyOn(apiClient, "getDestinationActivity").mockResolvedValue(snapshot({ ...empty, ...acknowledged, history }, { ...empty, code: "notification" }));
+  render(<DestinationActivity onFilter={vi.fn()} />);
+  const chart = within(await screen.findByRole("group", { name: "fulfillment delivery history" }));
+  expect(chart.getAllByRole("radio")).toHaveLength(12);
+  expect(chart.getByText("25s intervals")).toBeTruthy();
+  expect(chart.getByText("8 acknowledged")).toBeTruthy();
+  const earlier = chart.getByRole("radio", { name: /3 failed attempts/ });
+  fireEvent.click(earlier);
+  expect(chart.getByRole("radio", { checked: true })).toBe(earlier);
+  const peer = within(screen.getByRole("group", { name: "notification delivery history" }));
+  expect(peer.getByRole("radio", { checked: true })).toBe(peer.getAllByRole("radio")[2]);
+  expect(chart.getByText("3 failed attempts")).toBeTruthy();
+  expect(chart.getByText("0 acknowledged")).toBeTruthy();
+  fireEvent.click(chart.getAllByRole("radio")[0]);
+  expect(chart.getByText("0 failed attempts")).toBeTruthy();
 });

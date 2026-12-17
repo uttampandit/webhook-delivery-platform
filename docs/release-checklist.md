@@ -17,6 +17,8 @@ GOFLAGS=-count=1 make verify
 
 Keep an existing private `.env` if you already have one and skip initialization in that checkout. Use the workflow result for the specific commit to establish hosted status. Local results below cover only their recorded snapshots.
 
+On December 17, 2026, the first [hosted Verify run](https://github.com/uttampandit/webhook-delivery-platform/actions/runs/50021717524) passed the release job in 3m44s on Ubuntu for commit `99f7b2c`. This record covers that commit only.
+
 ## Run record
 
 | Field | Value |

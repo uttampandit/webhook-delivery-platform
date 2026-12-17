@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiClient } from "../api/apiClient";
 import type { DestinationActivityDto, DestinationActivitySnapshotDto, IncidentAttemptLinkDto } from "../api/dto";
 import { type EventFilter, failureLabel } from "./eventFilter";
+import { ActivityHistory, type HistoryView } from "./ActivityHistory";
 import { IncidentExplanation } from "./IncidentExplanation";
 import { useVisiblePolling } from "../api/useVisiblePolling";
 
@@ -26,9 +27,10 @@ function destinationStatus(item: DestinationActivityDto) {
 }
 
 function DestinationActivityCard({
-  item, sampledAt, minutes, onFilter,
+  item, sampledAt, minutes, history, onFilter,
 }: {
   item: DestinationActivityDto;
+  history: HistoryView;
   sampledAt: string;
   minutes: number;
   onFilter: (filter: EventFilter) => void;
@@ -73,6 +75,7 @@ function DestinationActivityCard({
           <time dateTime={item.last_acknowledged_at}>{localTime(item.last_acknowledged_at)}</time>
         )}</dd></div>
       </dl>
+      <ActivityHistory item={item} sampledAt={sampledAt} minutes={minutes} view={history} />
       <div className="activity-failures">
         <h5>Top recent failure causes</h5>
         {item.failures.length === 0 ? <p>No failed attempts in this window.</p> : (
@@ -146,6 +149,19 @@ function ActivityWindow({ onFilter, onAttempt, minutes, apply }: ActivityProps &
     }
   }, true);
 
+  // Compare the same interval on a common scale across both receivers.
+  const [selection, select] = useState<number | null>(null);
+  const [hover, preview] = useState<number | null>(null);
+  let peak = 0;
+  let latest = 0;
+  for (const item of snapshot?.items ?? []) {
+    for (const [index, bin] of item.history.entries()) {
+      peak = Math.max(peak, bin.acknowledged, bin.failed_attempts);
+      if (bin.acknowledged || bin.failed_attempts) latest = Math.max(latest, index);
+    }
+  }
+  const active = selection ?? latest;
+  const history = { peak, active, inspecting: hover ?? active, select, preview };
   const refreshMessage = refreshFailed
     ? snapshot ? "Refresh failed. Showing the last available snapshot." : "Delivery activity is unavailable. Retrying automatically."
     : status === "paused" ? "Live updates are paused." : null;
@@ -202,7 +218,7 @@ function ActivityWindow({ onFilter, onAttempt, minutes, apply }: ActivityProps &
       {snapshot?.items.length === 0 && <p className="empty-state">No destinations are configured.</p>}
       {snapshot && snapshot.items.length > 0 && (
         <div className="activity-grid">
-          {snapshot.items.map((item) => <DestinationActivityCard item={item} minutes={minutes} sampledAt={snapshot.sampled_at} onFilter={onFilter} key={item.code} />)}
+          {snapshot.items.map((item) => <DestinationActivityCard history={history} item={item} minutes={minutes} sampledAt={snapshot.sampled_at} onFilter={onFilter} key={item.code} />)}
         </div>
       )}
       {onAttempt && <IncidentExplanation minutes={minutes} onAttempt={onAttempt} />}

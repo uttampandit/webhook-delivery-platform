@@ -222,3 +222,30 @@ describe("ApiClient", () => {
     unregisterClearer();
   });
 });
+
+describe("destination history contract", () => {
+  afterEach(() => {
+    session.logout(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects truncated, negative and inconsistent activity intervals", async () => {
+    session.login("history-test-token");
+    const bins = Array.from({ length: 12 }, () => ({ acknowledged: 0, failed_attempts: 0 }));
+    const item = {
+      code: "fulfillment", failures: [], backlog: 0, oldest_backlog_ms: null, exhausted: 0,
+      stopped: 0, permanent_http: 0, local_configuration: 0, acknowledged: 0,
+      ack_latency_p95_ms: null, last_acknowledged_at: null, history: bins,
+    };
+    const api = new ApiClient();
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({
+      sampled_at: "2026-12-17T06:00:00Z", window_seconds: 300, items: [item],
+    })));
+    expect((await api.getDestinationActivity()).items[0].history).toEqual(bins);
+    for (const history of [bins.slice(1), bins.map(bin => ({ ...bin, failed_attempts: -1 })),
+      bins.map(bin => ({ ...bin, acknowledged: 1 }))]) {
+      item.history = history;
+      await expect(api.getDestinationActivity()).rejects.toMatchObject({ name: "ApiError" });
+    }
+  });
+});

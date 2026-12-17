@@ -241,6 +241,9 @@ function isDestinationActivitySnapshot(value: unknown): value is DestinationActi
   return isRecord(value) && isTimestamp(value.sampled_at) &&
     isCount(value.window_seconds) && value.window_seconds > 0 && Array.isArray(value.items) &&
     value.items.every((item: unknown) => isRecord(item) && typeof item.code === "string" &&
+      Array.isArray(item.history) && item.history.length === 12 &&
+      item.history.every((bin: unknown) => isRecord(bin) && isCount(bin.acknowledged) && isCount(bin.failed_attempts)) &&
+      item.history.reduce((total, bin) => total + bin.acknowledged, 0) === item.acknowledged &&
       isCount(item.stopped) && isCount(item.permanent_http) && isCount(item.local_configuration) &&
       isCount(item.backlog) && isCount(item.exhausted) &&
       item.stopped >= item.permanent_http + item.local_configuration + item.exhausted && isCount(item.acknowledged) &&
