@@ -6,6 +6,8 @@ What happens if a webhook receiver commits an order and the worker crashes befor
 
 [Run locally](#run-locally) · [Design decisions](docs/interview.md) · [Crash tests](tests/crash/crash_test.go) · [Benchmark results](docs/benchmark.md#batch-claim-profile) · [Limitations](docs/limitations.md)
 
+The [CI investigation view](docs/monitoring.md#investigate-in-the-dashboard) compares saved GitHub Actions attempts with GitHub Status incidents. It shows the failed step, overlapping interval, evidence quality and any later rerun. [Walk through a synthetic checkout failure](docs/interview.md#investigate-a-failed-checkout).
+
 ## Watch the outage demo
 
 Fulfillment returns HTTP 503 while notification keeps delivering. Watch both queues recover, then follow the 503 count into the affected events and open a real attempt timeline.

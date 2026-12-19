@@ -1,4 +1,5 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { Investigations } from "./Investigations";
+import { Activity, useEffect, useState, useSyncExternalStore } from "react";
 import type { FormEvent } from "react";
 import { apiClient } from "./api/apiClient";
 import type { DestinationDto, IncidentAttemptLinkDto } from "./api/dto";
@@ -16,6 +17,7 @@ export default function App() {
     session.getSnapshot,
     session.getSnapshot,
   );
+  const [ci, setCI] = useState(false);
   const [tokenInput, setTokenInput] = useState("");
   const [destinations, setDestinations] = useState<DestinationDto[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("idle");
@@ -24,6 +26,7 @@ export default function App() {
 
   useEffect(() => {
     if (!sessionSnapshot.authenticated) {
+      setCI(false);
       setDestinations([]);
       setLoadState("idle");
       setLoadMessage("");
@@ -94,7 +97,7 @@ export default function App() {
       </header>
 
       <p className="intro">
-        Inspect delivery activity from your local webhook platform.
+        {ci ? "Compare workflow attempts with GitHub Status reports." : "Inspect delivery activity from your local webhook platform."}
       </p>
 
       {sessionSnapshot.authenticated ? (
@@ -112,19 +115,26 @@ export default function App() {
           ) : null}
           {loadState === "loaded" ? (
             <>
-              <section aria-labelledby="destinations-heading" className="destination-section">
-                <h3 id="destinations-heading">Destinations</h3>
-                {destinations.length === 0 ? (
-                  <p className="empty-state">No destinations are configured.</p>
-                ) : (
-                  <ul className="destination-list">
-                    {destinations.map((destination) => (
-                      <li key={destination.id}>{destination.code}</li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-              <DeliveryWorkspace destinations={destinations} />
+              <nav aria-label="Workspace views" className="ci-nav">
+                <button type="button" aria-pressed={!ci} onClick={() => setCI(false)}>Deliveries</button>
+                <button type="button" aria-pressed={ci} onClick={() => setCI(true)}>CI investigations</button>
+              </nav>
+              {ci ? <Investigations /> : null}
+              <Activity mode={ci ? "hidden" : "visible"}>
+                <section aria-labelledby="destinations-heading" className="destination-section">
+                  <h3 id="destinations-heading">Destinations</h3>
+                  {destinations.length === 0 ? (
+                    <p className="empty-state">No destinations are configured.</p>
+                  ) : (
+                    <ul className="destination-list">
+                      {destinations.map((destination) => (
+                        <li key={destination.id}>{destination.code}</li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+                <DeliveryWorkspace destinations={destinations} />
+              </Activity>
             </>
           ) : null}
         </section>

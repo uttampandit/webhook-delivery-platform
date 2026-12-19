@@ -88,6 +88,10 @@ func (server *Server) serveHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r = principalForRequest(r, server.registry.Tenant().ID)
+		if r.URL.Path == "/v1/ci/attempts" || r.URL.Path == "/v1/ci/investigation" {
+			server.triage(w, r, r.URL.Path == "/v1/ci/investigation")
+			return
+		}
 		if r.URL.Path == "/v1/events" {
 			switch r.Method {
 			case http.MethodPost:

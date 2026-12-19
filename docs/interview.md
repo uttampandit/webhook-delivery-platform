@@ -42,3 +42,24 @@ See [failure scenarios and experiments](../learning/EXERCISES.md) for reproducib
 ## Development acknowledgment
 
 AI coding tools assisted with the implementation and documentation.
+
+## Investigate a failed checkout
+
+Start with the [dashboard instructions](monitoring.md#investigate-in-the-dashboard). If the latest Verify run passed, show that success first. Then use this **synthetic example** from an isolated test database. The run and incident IDs in the image are fixtures.
+
+![Synthetic failed checkout with a 60-second Git Operations overlap](ci-checkout-example.png)
+
+The checkout ran for one minute inside a four-minute Git Operations incident. The intersection begins at the later start and ends at the earlier finish. All 60 seconds overlap. That makes the provider report worth checking. A permissions error could still explain this particular failure.
+
+Try changing one fact at a time.
+
+| Change | Defensible conclusion |
+| --- | --- |
+| The incident ends just as checkout starts | Zero shared time, so no overlap. |
+| The only failed step is a broad release script | Timing is suggestive. The step does not identify which dependency failed. |
+| The report arrives later with an earlier impact start | Recompute and keep the previous evaluation for comparison. |
+| A second attempt succeeds | Keep both attempts. The rerun shows recovery without explaining the original failure. |
+| Three jobs fail in another repository | Count one additional repository. Its failure is supporting context only. |
+| GitHub limits requests halfway through the scan | Save partial observations, keep the last complete checkpoint and respect the retry time across restarts. |
+
+Run the [matching matrix](../internal/monitor/match_test.go) offline with `go test ./internal/monitor -run TestMatchMatrix -v`. The dashboard reads the same rules. Only the explicit CLI evaluation saves revisions. Collection remains manual.

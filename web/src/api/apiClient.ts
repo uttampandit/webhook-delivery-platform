@@ -1,3 +1,4 @@
+import { isPage, isReport } from "./ci";
 import { formatResponsePayload } from "./jsonPayload";
 import type { EventFilter } from "../events/eventFilter";
 import { session } from "../auth/memorySession";
@@ -24,6 +25,17 @@ export class ApiError extends Error {
 }
 
 export class ApiClient {
+  getCI(repo: string, cursor: string, signal: AbortSignal) {
+    const params = new URLSearchParams({ repo });
+    if (cursor) params.set("cursor", cursor);
+    return this.getJson(`/v1/ci/attempts?${params}`, isPage, signal);
+  }
+
+  getInvestigation(repo: string, id: string, signal: AbortSignal) {
+    const params = new URLSearchParams({ repo, id });
+    return this.getJson(`/v1/ci/investigation?${params}`, isReport, signal);
+  }
+
   async getDestinations(signal?: AbortSignal): Promise<DestinationListDto> {
     return this.getJson("/v1/destinations", isDestinationList, signal);
   }

@@ -88,3 +88,16 @@ Each invocation recomputes the report under a consistent PostgreSQL snapshot. A 
 Rule `ci-overlap-v1` maps checkout to GitHub Git Operations and a Helm GHCR job to GitHub Packages. A Moby test failure alone is unrelated to a Git outage. Docker Hub examples in tests are hypothetical. The shipped provider is GitHub Status. An opaque step or missing component allows at most a possible overlap. Other failing repositories are counted once per repository as context.
 
 Compare the failed step start and end with the reported impact. A step ending at the instant an outage begins has zero overlap. Job and run fallbacks are marked. Missing impact starts use publication time. An unresolved interval ends at the last complete observation. Reports published after a failure are retrospective. The report shows at most 40 windows and 40 overlaps from up to 20 incidents with three recent updates each. Truncation, gaps, incomplete failures or old observations (over 10 minutes for Status or 30 for CI) limit the assessment to insufficient data. A no-match result covers the imported sample only. Timing cannot prove causation.
+
+## Investigate in the dashboard
+
+1. Follow [the database setup](#save-github-status-history). Run both `sync` and `ci-sync` inside the same subshell.
+2. Connect to the local dashboard with the operator token. Choose **CI investigations**. Verify is selected first. Choose another workflow to compare coverage.
+3. Read the two last complete scan times. A recent workflow scan can coexist with stale incident data. Select a run and attempt, inspect the step interval and compare any relevant reports with their original links. Use **Deliveries** to return to the webhook console.
+
+The view refreshes saved data every 15 seconds while visible. It never calls GitHub or starts collection. Both GET endpoints require the operator token. The authenticated tenant determines which records are visible.
+
+- `/v1/ci/attempts?repo=moby%2Fmoby` returns workflow and Status health plus ten attempts in descending run ID and attempt order. Pass the returned `Next` value as `cursor` for older rows. New attempts on older runs stay grouped with that run.
+- `/v1/ci/investigation?repo=moby%2Fmoby&id=RUN_ID.ATTEMPT` recomputes a single report without writing to the database. Substitute numeric IDs from the list. The CLI records revisions explicitly.
+
+The view separates successful runs, absent data, partial or stale sources and failures without a matching incident. See the [synthetic example](interview.md#investigate-a-failed-checkout).
