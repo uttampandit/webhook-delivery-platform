@@ -73,7 +73,8 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	}
 
 	var unchanged bool
-	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=5
+	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=6
+        AND count(*) FILTER (WHERE version=6 AND name='006_ci_findings.sql' AND length(sha256)=64)=1
         AND count(*) FILTER (WHERE version=5 AND name='005_ci_history.sql' AND length(sha256)=64)=1
         AND count(*) FILTER (WHERE version=4 AND sha256=$5 AND applied_at=$6)=1
         AND count(*) FILTER (WHERE version=3 AND sha256=$3 AND applied_at=$4)=1

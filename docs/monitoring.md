@@ -74,3 +74,17 @@ The first command makes one anonymous scan of the five workflows listed above. T
 - A CI failure alone is a valid observation. A nonzero exit with a JSON `gap` means coverage is incomplete. Check `last_complete_at` for the last complete scan, and wait until `retry_at` if present. Each workflow maintains its own checkpoint. A gap can leave useful partial observations with `complete: false`.
 - The first scan samples five latest runs per workflow. Later scans look back up to three pages of five for the prior checkpoint. The collector also revisits pending runs and rotates through older saved runs, with up to five additional run lookups per source. It backfills up to three previous attempts per run and checks up to three pages of 30 jobs per attempt. An old rerun may take several scans to appear. A missing checkpoint can require manual investigation. This is a bounded sample.
 - One CI sync at a time shares a PostgreSQL budget of 40 requests per rolling hour across restarts. The separate database-free `check` command and other clients on the same network can also consume GitHub quota. Run manually. No scheduler, correlation or notifications are enabled.
+
+## Explain a saved CI attempt
+
+After both syncs, take the repository, run ID and attempt from `ci-history`. With the same database environment, substitute a saved run in this example.
+
+```sh
+go run ./cmd/monitor explain uttampandit/webhook-delivery-platform 50045198649 1
+```
+
+Each invocation recomputes the report under a consistent PostgreSQL snapshot. A changed assessment, incident revision or later rerun creates a new finding revision. An identical evaluation refreshes its last evaluation time. No network call, rerun or alert is triggered.
+
+Rule `ci-overlap-v1` maps checkout to GitHub Git Operations and a Helm GHCR job to GitHub Packages. A Moby test failure alone is unrelated to a Git outage. Docker Hub examples in tests are hypothetical. The shipped provider is GitHub Status. An opaque step or missing component allows at most a possible overlap. Other failing repositories are counted once per repository as context.
+
+Compare the failed step start and end with the reported impact. A step ending at the instant an outage begins has zero overlap. Job and run fallbacks are marked. Missing impact starts use publication time. An unresolved interval ends at the last complete observation. Reports published after a failure are retrospective. The report shows at most 40 windows and 40 overlaps from up to 20 incidents with three recent updates each. Truncation, gaps, incomplete failures or old observations (over 10 minutes for Status or 30 for CI) limit the assessment to insufficient data. A no-match result covers the imported sample only. Timing cannot prove causation.

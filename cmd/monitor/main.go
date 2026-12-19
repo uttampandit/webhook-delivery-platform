@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -22,8 +23,18 @@ func main() { os.Exit(run()) }
 
 func run() int {
 	args := os.Args[1:]
-	if !(len(args) == 1 && (args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
-		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | timeline INCIDENT_ID | ci-sync | ci-history")
+	var key store.RunKey
+	if len(args) == 4 && args[0] == "explain" {
+		key.Repository = args[1]
+		var idErr, attemptErr error
+		key.RunID, idErr = strconv.ParseInt(args[2], 10, 64)
+		key.Attempt, attemptErr = strconv.Atoi(args[3])
+		if _, err := key.Source(); err != nil || idErr != nil || attemptErr != nil || key.RunID <= 0 || key.Attempt <= 0 || key.Attempt > 2147483647 {
+			fmt.Fprintln(os.Stderr, "Expected a configured repository, positive run ID and attempt number.")
+			return 2
+		}
+	} else if !(len(args) == 1 && (args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
+		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | timeline INCIDENT_ID | ci-sync | ci-history | explain OWNER/REPO RUN_ID ATTEMPT")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -58,6 +69,16 @@ func run() int {
 		return databaseError(err)
 	}
 	defer pool.Close()
+	if args[0] == "explain" {
+		report, err := store.NewEventRepository(pool).Investigate(ctx, config.TenantID, key, true)
+		if err != nil {
+			return databaseError(err)
+		}
+		if enc.Encode(report) != nil {
+			return 1
+		}
+		return 0
+	}
 	if args[0] == "ci-sync" {
 		reports, err := store.SyncCI(ctx, pool, config.TenantID)
 		if err != nil {
@@ -115,7 +136,7 @@ func run() int {
 func databaseError(err error) int {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
-		fmt.Fprintln(os.Stderr, "Incident not found.")
+		fmt.Fprintln(os.Stderr, "Requested record not found.")
 	case errors.Is(err, store.ErrOlderFeed):
 		fmt.Fprintln(os.Stderr, "Older GitHub Status snapshot ignored.")
 	default:
