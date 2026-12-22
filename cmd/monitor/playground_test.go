@@ -66,3 +66,16 @@ func TestPublicPlaygroundRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordedHistory(t *testing.T) {
+	var d dashboard
+	mux := http.NewServeMux()
+	d.routes(mux)
+	for path, status := range map[string]int{"/history": 200, "/history/app.map": 404, "/history/drill.v1.json": 404} {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != status || status == 200 && (!strings.Contains(w.Body.String(), "Recorded drill") || !strings.Contains(w.Header().Get("Content-Security-Policy"), "script-src 'self'")) {
+			t.Fatal(path, w.Code)
+		}
+	}
+}

@@ -1,0 +1,151 @@
+{
+  "outage": [
+    {
+      "code": "fulfillment",
+      "attempt_no": 1,
+      "cycle_no": 1,
+      "cycle_attempt_no": 1,
+      "outcome": "http_failure",
+      "http_status": 503,
+      "duration_ms": 2,
+      "retry_delay_ms": 2000,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:00+00:00",
+      "finished_at": "2000-01-01T00:00:00.005352+00:00"
+    },
+    {
+      "code": "notification",
+      "attempt_no": 1,
+      "cycle_no": 1,
+      "cycle_attempt_no": 1,
+      "outcome": "acknowledged",
+      "http_status": 204,
+      "duration_ms": 2,
+      "retry_delay_ms": null,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:00.000039+00:00",
+      "finished_at": "2000-01-01T00:00:00.005496+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 2,
+      "cycle_no": 1,
+      "cycle_attempt_no": 2,
+      "outcome": "acknowledged",
+      "http_status": 204,
+      "duration_ms": 3,
+      "retry_delay_ms": null,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:02.249694+00:00",
+      "finished_at": "2000-01-01T00:00:02.25654+00:00"
+    }
+  ],
+  "timeout": [
+    {
+      "code": "fulfillment",
+      "attempt_no": 1,
+      "cycle_no": 1,
+      "cycle_attempt_no": 1,
+      "outcome": "unconfirmed",
+      "http_status": null,
+      "duration_ms": 2,
+      "retry_delay_ms": 899,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:00+00:00",
+      "finished_at": "2000-01-01T00:00:00.005966+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 2,
+      "cycle_no": 1,
+      "cycle_attempt_no": 2,
+      "outcome": "acknowledged",
+      "http_status": 204,
+      "duration_ms": 2,
+      "retry_delay_ms": null,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:00.995004+00:00",
+      "finished_at": "2000-01-01T00:00:00.999574+00:00"
+    }
+  ],
+  "replay": [
+    {
+      "code": "fulfillment",
+      "attempt_no": 1,
+      "cycle_no": 1,
+      "cycle_attempt_no": 1,
+      "outcome": "http_failure",
+      "http_status": 503,
+      "duration_ms": 2,
+      "retry_delay_ms": 2000,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:00+00:00",
+      "finished_at": "2000-01-01T00:00:00.005742+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 2,
+      "cycle_no": 1,
+      "cycle_attempt_no": 2,
+      "outcome": "http_failure",
+      "http_status": 503,
+      "duration_ms": 1,
+      "retry_delay_ms": 2000,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:02.246923+00:00",
+      "finished_at": "2000-01-01T00:00:02.250735+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 3,
+      "cycle_no": 1,
+      "cycle_attempt_no": 3,
+      "outcome": "http_failure",
+      "http_status": 503,
+      "duration_ms": 2,
+      "retry_delay_ms": 3473,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:04.497686+00:00",
+      "finished_at": "2000-01-01T00:00:04.502474+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 4,
+      "cycle_no": 1,
+      "cycle_attempt_no": 4,
+      "outcome": "http_failure",
+      "http_status": 503,
+      "duration_ms": 1,
+      "retry_delay_ms": 5669,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:07.996175+00:00",
+      "finished_at": "2000-01-01T00:00:07.998624+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 5,
+      "cycle_no": 1,
+      "cycle_attempt_no": 5,
+      "outcome": "http_failure",
+      "http_status": 503,
+      "duration_ms": 2,
+      "retry_delay_ms": null,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:13.7491+00:00",
+      "finished_at": "2000-01-01T00:00:13.755421+00:00"
+    },
+    {
+      "code": "fulfillment",
+      "attempt_no": 6,
+      "cycle_no": 2,
+      "cycle_attempt_no": 1,
+      "outcome": "acknowledged",
+      "http_status": 204,
+      "duration_ms": 2,
+      "retry_delay_ms": null,
+      "effects": 1,
+      "started_at": "2000-01-01T00:00:13.996562+00:00",
+      "finished_at": "2000-01-01T00:00:14.002097+00:00"
+    }
+  ]
+}

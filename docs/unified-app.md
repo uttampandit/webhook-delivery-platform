@@ -50,3 +50,7 @@ Enable authenticated predefined order scenarios and dead-delivery replay only af
 ### 62 · Architecture and launch review
 
 Make the journey visible from source to finding, outbox, event, delivery, attempt and receipt. Highlight the selected step with a plain-language explanation and a link to its evidence. Include a two-minute guided tour, a mobile path and a no-login public link. Verify the actual schedule across idle wake-ups, a backup restore into an isolated target, compatible rollback, credential rotation, resource usage and security boundaries. Update the README with what is operational and what remains simulated. Keep Task 52's measured pilot separate until there are 14 days of reviewed observations. Never count simulated traffic or monitored repositories as adoption.
+
+## Reproducing the recorded history
+
+The [history page](https://ci-watch-uttampandit.onrender.com/history) uses the worker drill from the isolated verification run on 22 December 2026. For a new recording run make verify, start only its retained verification database in an isolated container and run `python3 scripts/export-drill.py CONTAINER MATCHING_REPORT_JSON > web/src/hosted/drill.v1.json`. Review the allowlisted fields and test all windows. The fixture uses one operation per destination per scenario. Counts of effects are final per operation. The original worker used fulfillment for these failures, while the introductory simulation uses notifications. The bundle runs without network access after loading.

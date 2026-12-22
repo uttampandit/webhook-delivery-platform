@@ -1,3 +1,4 @@
+import {AttemptSummary, humanize, formatTime} from "./AttemptSummary";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, apiClient } from "../api/apiClient";
 import type {
@@ -621,22 +622,6 @@ function DeliveryHistory({
   );
 }
 
-function AttemptSummary({ attempt }: { attempt: AttemptDto }) {
-  return (
-    <div className="timeline-copy">
-      <strong>Attempt {attempt.attempt_no} · cycle {attempt.cycle_no}, try {attempt.cycle_attempt_no}</strong>
-      <span>{attemptOutcomeLabel(attempt.outcome)}</span>
-      <span>
-        {attempt.finished_at ? `Finished ${formatTime(attempt.finished_at)}` : "Still running"}
-        {attempt.http_status !== null ? ` · HTTP ${attempt.http_status}` : ""}
-      </span>
-      {attempt.error_code ? <span>Redacted error code: <code>{attempt.error_code}</code></span> : null}
-      {attempt.duration_ms !== null ? <span>Duration: {attempt.duration_ms} ms</span> : null}
-      {attempt.retry_delay_ms !== null ? <span>Scheduled retry delay: {attempt.retry_delay_ms} ms</span> : null}
-    </div>
-  );
-}
-
 function ReplaySummary({ replay }: { replay: ReplayDto }) {
   return (
     <div className="timeline-copy">
@@ -696,17 +681,6 @@ function deliveryStatusLabel(status: string): string {
   }
 }
 
-function attemptOutcomeLabel(outcome: string): string {
-  switch (outcome) {
-    case "running": return "Running — confirmation is pending";
-    case "acknowledged": return "Acknowledged — receiver returned 2xx";
-    case "http_failure": return "HTTP failure — receiver effect is unknown";
-    case "unconfirmed": return "Unconfirmed — receiver effect may have occurred";
-    case "local_failure": return "Local failure before confirmed delivery";
-    default: return humanize(outcome);
-  }
-}
-
 function friendlyError(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) {
     return "The requested event is unavailable.";
@@ -717,19 +691,10 @@ function friendlyError(error: unknown): string {
   return "The API is unavailable. Check the local server and try again.";
 }
 
-function humanize(value: string): string {
-  return value.replaceAll("_", " ");
-}
-
 function classSlug(value: string): string {
   return value.replace(/[^a-z0-9-]/gi, "-").toLowerCase();
 }
 
 function shortId(value: string): string {
   return value.slice(0, 8);
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? value : date.toLocaleString();
 }

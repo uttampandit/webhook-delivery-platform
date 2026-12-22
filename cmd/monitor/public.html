@@ -2,7 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{if eq . "demo"}}Delivery playground{{else}}CI Watch{{end}} · Webhook Delivery &amp; Replay</title>
+<title>{{if eq . "demo"}}Delivery playground{{else if eq . "history"}}Delivery history{{else}}CI Watch{{end}} · Webhook Delivery &amp; Replay</title>
+{{if eq . "history"}}<link rel="stylesheet" href="/history/app.css">{{end}}
 <style>
 *{box-sizing:border-box}body{background:#f5f6f2;color:#142f30;font:16px/1.5 system-ui,sans-serif;margin:0}main{width:min(1040px,92%);margin:auto;padding:26px 0 60px}
 nav,header,.row,.meta{display:flex;align-items:center;justify-content:space-between;gap:16px}
@@ -28,6 +29,7 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 <nav><span>Webhook Delivery</span>
 <div class="tabs">
 <a href="/playground" {{if eq . "demo"}}aria-current="page"{{end}}>Delivery playground</a>
+<a href="/history" {{if eq . "history"}}aria-current="page"{{end}}>Delivery history</a>
 <a href="/" {{if eq . "live"}}aria-current="page"{{end}}>CI Watch</a>
 </div><a href="https://github.com/uttampandit/webhook-delivery-platform">Source on GitHub ↗</a></nav>
 {{end}}
@@ -76,6 +78,17 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 {{if eq .Scenario "exhausted"}}<a class="action" href="/playground/replay">Simulate recovery and replay →</a>{{end}}
 {{if eq .Scenario "replay"}}<a class="action" href="/playground/exhausted">Return to stopped delivery</a>{{end}}
 </article>
+<p class="guide"><a href="/history?case={{if eq .Scenario "exhausted"}}replay{{else}}{{.Scenario}}{{end}}">Inspect the corresponding worker drill →</a> The recorded outage affected fulfillment.</p>
 <footer>These examples use the platform’s retry policy with simulated responses and the longest delay in each retry window. Times show accumulated retry waits and omit request duration. No order is stored and no messages are sent. <a href="/">Explore live monitoring →</a></footer>
+</main></html>
+{{end}}
+
+{{define "history"}}{{template "shell" "history"}}
+<header><div><small>Recorded drill · Isolated PostgreSQL</small>
+<h1>Delivery history</h1>
+<p>Inspect actual worker attempts for synthetic orders. Times start on a substitute date and identifiers are aliases. Each drill ends after recovery.</p></div></header>
+<div id="recording">Loading recorded attempts… Enable JavaScript to explore the drill.</div>
+<script type="module" src="/history/app.js"></script>
+<footer>Choose a chart interval to compare destinations. Select a failure cause to filter attempts, then expand a row for evidence. Receiver effects cover the whole operation.</footer>
 </main></html>
 {{end}}

@@ -8,6 +8,10 @@ check() {
   [ "$code" = "$3" ]
 }
 check GET /health 200
+check GET /history 200
+check GET /history/app.js 200
+check GET /history/app.css 200
+check POST /history 405
 check GET / 200
 check GET /playground 200
 check GET /playground/timeout 200

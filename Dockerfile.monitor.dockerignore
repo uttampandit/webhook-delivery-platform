@@ -9,3 +9,10 @@
 !migrations/
 !migrations/*.sql
 **/*_test.go
+!web/
+web/*
+!web/package*.json
+!web/hosted.config.ts
+!web/src/
+!web/src/**
+web/src/**/*.test.*

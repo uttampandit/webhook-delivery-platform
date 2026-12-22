@@ -88,6 +88,19 @@ func walkthrough(scenario string) (example, error) {
 }
 
 func (d *dashboard) routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /history", func(w http.ResponseWriter, r *http.Request) { renderPublic(w, "history", nil) })
+	for _, file := range []string{"app.js", "app.css"} {
+		mux.HandleFunc("GET /history/"+file, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			if file == "app.js" {
+				w.Header().Set("Content-Type", "text/javascript")
+			} else {
+				w.Header().Set("Content-Type", "text/css")
+			}
+			http.ServeFile(w, r, "/hosted/"+file)
+		})
+	}
 	mux.Handle("GET /{$}", d)
 	for path, scenario := range map[string]string{"/playground": "outage", "/playground/timeout": "timeout", "/playground/exhausted": "exhausted", "/playground/replay": "replay"} {
 		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,11 @@
+#recording {margin:24px 0}
+#recording .switches {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#recording label:has(select) {margin-left:auto}
+#recording button[aria-pressed],#recording select,#recording>button {padding:10px;border:1px solid #b9ccc2;border-radius:9px;background:white;color:#143e36;min-height:42px}
+#recording button[aria-pressed=true] {background:#133d3b;color:white}
+#recording details {background:white;padding:16px;margin:8px 0;border:1px solid #d4dfda;border-radius:12px}
+#recording summary {cursor:pointer;font-weight:600}
+#recording .timeline-copy {margin-top:16px;display:grid;gap:5px}
+#recording .activity-grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+#recording .activity-card-heading {margin:0;display:flex;flex-direction:row;flex-wrap:wrap}
+#recording .activity-card {min-width:0;overflow-wrap:anywhere}
