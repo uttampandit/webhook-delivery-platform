@@ -2,8 +2,8 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{if eq . "demo"}}Delivery playground{{else if eq . "history"}}Delivery history{{else}}CI Watch{{end}} · Webhook Delivery &amp; Replay</title>
-{{if ne . "demo"}}<link rel="stylesheet" href="/history/app.css">{{end}}
+<title>{{if eq . "demo"}}Delivery playground{{else if eq . "tour"}}Architecture tour{{else if eq . "history"}}Delivery history{{else}}CI Watch{{end}} · Webhook Delivery &amp; Replay</title>
+{{if or (eq . "history") (eq . "live")}}<link rel="stylesheet" href="/history/app.css">{{end}}
 <style>
 *{box-sizing:border-box}body{background:#f5f6f2;color:#142f30;font:16px/1.5 system-ui,sans-serif;margin:0}main{width:min(1040px,92%);margin:auto;padding:26px 0 60px}
 nav,header,.row,.meta{display:flex;align-items:center;justify-content:space-between;gap:16px}
@@ -24,10 +24,23 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 .flow ol{margin:0;padding:0;list-style:none}.flow li{display:grid;grid-template-columns:1fr 1fr 1.4fr;align-items:center;gap:8px;padding:14px 20px;border-top:1px solid #e2e7e2;font-size:14px}
 .flow code{font-size:13px;color:#53706d}.flow li b{font-size:15px}.flow em{font-style:normal}.explain{margin-top:22px;background:#e1eee8;border:0}.explain h2{margin:0 0 6px}.action{display:inline-block;margin-top:14px}
 @media(max-width:740px){nav .tabs{order:3;width:100%}.flow{grid-template-columns:1fr}.flow li,.flow .meta{padding:12px}.choices a,nav .tabs a{font-size:14px;padding:8px 10px}.flow li{grid-template-columns:1fr 1fr 1.2fr;font-size:13px}}
+
+.stages{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;counter-reset:stage;border:none}
+.stages a{background:#e4ebe5;padding:13px 12px;border-radius:10px;font-size:15px;text-decoration:none;counter-increment:stage}
+.stages a:before{content:"0" counter(stage);display:block;font-size:12px;opacity:.8;margin-bottom:6px}
+.stages a[aria-current],.stages a:hover{color:white;background:#133d3b}
+.story{scroll-margin-top:16px;padding:clamp(16px,4vw,40px)}
+.story h2{font-size:clamp(24px,4vw,34px);margin-top:10px;line-height:1.16}
+.story p{font-size:18px;max-width:72ch}
+.proof{border-left:4px solid #167960;background:#eff5ee;padding:18px;margin:22px 0;border-radius:0 12px 12px 0}
+.proof p{font-size:16px;margin:6px 0 12px}
+@media(max-width:820px){.stages{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:540px){.stages{grid-template-columns:repeat(3,1fr)}.stages a{font-size:13px;padding:8px}.story .meta{flex-wrap:wrap}.story p{font-size:16px}}
 </style>
 <main>
 <nav><span>Webhook Delivery</span>
 <div class="tabs">
+<a href="/tour" {{if eq . "tour"}}aria-current="page"{{end}}>Start tour</a>
 <a href="/playground" {{if eq . "demo"}}aria-current="page"{{end}}>Delivery playground</a>
 <a href="/history" {{if eq . "history"}}aria-current="page"{{end}}>Delivery history</a>
 <a href="/" {{if eq . "live"}}aria-current="page"{{end}}>CI Watch</a>
@@ -36,13 +49,13 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 {{define "monitor"}}{{template "shell" "live"}}
 <header><div><div class="eyebrow">Live snapshot</div><h1>Infrastructure &amp; CI</h1><p>Five public workflows compared with three incident feeds.</p><p>Scheduled every 30 minutes. All times in UTC.</p></div>
 <div class="summary"><b>{{.Fresh}} / 8</b> fresh sources<small>Last collection</small>{{stamp .At}}</div></header>
-<p class="guide">A build failed. Was a service it depends on having trouble at the same time? Compare reports below. To see how a notification survives an outage, <a href="/playground">try a delivery failure</a>.</p>
+<p class="guide"><a href="/tour">Take the two-minute tour →</a><br>A build failed. Was a service it depends on having trouble at the same time? Compare reports below. To see how a notification survives an outage, <a href="/playground">try a delivery failure</a>.</p>
 <h2>Incident feeds</h2>
 <div class="cards">{{range .Providers}}<article><div class="meta"><a href="{{.Link}}"><b>{{.Name}} ↗</b></a><em class="{{call $.State .}}">{{call $.State .}}</em></div><strong>{{.Result}}</strong><small>{{stamp .Complete}}</small></article>{{end}}</div>
-<h2>Latest workflow attempts</h2>
+<h2 id="workflows">Latest workflow attempts</h2>
 {{if .Retry}}<article><b>GitHub API limit</b><p>At the last scan, requests were deferred until {{stamp .Retry}}. Collection resumes on the next scheduled run after that time.</p></article>{{end}}
 <section>{{range .Workflows}}<div class="row"><div><a href="{{.Link}}"><b>{{.Name}} ↗</b></a><small>{{.Note}}</small></div><strong class="{{.Result}}">{{.Result}}</strong><div><em class="{{call $.State .}}">{{call $.State .}}</em><small>{{stamp .Complete}}</small></div></div>{{end}}</section>
-<h2>Failure investigations · last 24 hours</h2>
+<h2 id="findings">Failure investigations · last 24 hours</h2>
 <section>{{range .Findings}}<div class="row"><div><a href="{{.Link}}">{{.Name}} ↗</a><small>{{.Note}}</small></div><strong>{{.Result}}</strong><div>{{stamp .Complete}}</div></div>
 {{if .Detail}}<details class="ci"><summary>Inspect evidence for {{.Name}}</summary><p>Up to five failed intervals and five overlapping reports, as evaluated at the time above. Check current source coverage before relying on the assessment.</p><div data-report="{{.Detail}}" data-repo="{{.Name}}"></div></details>{{end}}
 {{else}}<article>No recent investigations in this snapshot.</article>
@@ -95,5 +108,25 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 <div id="recording" data-rules="{{.}}">Loading recorded attempts… Enable JavaScript to explore the drill.</div>
 <script type="module" src="/history/app.js"></script>
 <footer>Choose a chart interval to compare destinations. Select a failure cause to filter attempts, then expand a row for evidence. Receiver effects cover the whole operation.</footer>
+</main></html>
+{{end}}
+{{define "tour"}}{{template "shell" "tour"}}
+<header><div><div class="eyebrow">Two-minute tour · Architecture</div>
+<h1>From failed build to receipt</h1>
+<p>Follow a failure through the system. The first three steps explain live monitoring. Recorded orders illustrate the delivery engine.</p></div></header>
+<nav class="stages" aria-label="Follow the alert">{{range $i,$s:=.Steps}}
+<a href="/tour?step={{.Name}}#story" {{if eq .Name $.Current.Name}}aria-current="step"{{end}}>{{.Name}}</a>
+{{end}}</nav>
+<article id="story" class="story" tabindex="-1">
+<small>Step {{.Number}} of {{len .Steps}} · {{.Current.Name}}</small>
+<h2>{{.Current.Title}}</h2>
+<p>{{.Current.What}}</p>
+<div class="proof"><b>See the evidence</b><p>{{.Current.Proof}}</p>
+<a href="{{.Current.URL}}">{{.Current.Link}} ↗</a></div>
+<div class="meta">
+{{if .Prev}}<a href="/tour?step={{.Prev}}#story">← {{.Prev}}</a>{{else}}<span></span>{{end}}
+{{if .Next}}<a class="action" href="/tour?step={{.Next}}#story">Next · {{.Next}} →</a>{{else}}<a class="action" href="/">Open CI Watch →</a>{{end}}
+</div></article>
+<footer>Public visitors can inspect live evidence, simulations and recordings. Only the owner can start a real synthetic order or replay a stopped drill. No external customer receives messages.</footer>
 </main></html>
 {{end}}

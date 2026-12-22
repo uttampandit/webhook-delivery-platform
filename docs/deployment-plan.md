@@ -1,13 +1,13 @@
 # Portfolio deployment plan
 
-[**CI Watch is deployed**](https://ci-watch-uttampandit.onrender.com/) on Render Free, Neon Free and Upstash QStash Free. Target ₹0 per month with no card or paid upgrades. The hosted [delivery playground](unified-app.md) uses simulated responses. The full webhook engine stays local. No cloud account or schedule is required by normal startup or CI.
+[**CI Watch is deployed**](https://ci-watch-uttampandit.onrender.com/) on Render Free, Neon Free and Upstash QStash Free. Target ₹0 per month with no card or paid upgrades. The hosted [delivery playground](unified-app.md) uses simulated responses. A bounded hosted worker handles private alerts and owner drills. No cloud account or schedule is required by normal startup or CI.
 
 ## One collection every 30 minutes
 
 1. Schedule one [signed QStash POST](https://upstash.com/docs/qstash/features/security) at minutes 7 and 37 UTC each hour. Use a fixed endpoint, a five-minute response timeout, and at most two retries. Verify signature, audience or destination, expiry and body before work. Reject arbitrary targets and deduplicate retries by scheduled slot in PostgreSQL. Return success only after recording progress.
 2. Wake one [Render Free web service](https://render.com/docs/free) for bounded Go collection. Check status feeds and the five fixed Actions workflows once per slot. Isolate providers, enforce timeouts and backoff, and record incomplete coverage. Allow for cold starts, delays and missed slots. Reconcile from stored checkpoints. No keep-alive requests or continuously polling worker.
 3. Use a separate [Neon Free](https://neon.com/pricing) project with TLS and a direct connection for the session advisory lock. [Transaction pooling](https://neon.com/docs/connect/connection-pooling) does not support that lock. Close collector connections after each round. Keep liveness independent of database reads.
-4. Recompute findings from committed observations. Suppress historical, duplicate and obsolete notifications. Keep the existing worker, receivers, private metrics, replay, write APIs and operator credentials off the public service. The public read-only view serves a sanitized cached snapshot, shows collection time and flags missing data. No public operator token.
+4. Recompute findings from committed observations. Suppress historical, duplicate and obsolete notifications. Keep receivers on loopback and metrics off the public listener. Gate drill execution and replay behind the owner session. The public read-only view serves a sanitized cached snapshot, shows collection time and flags missing data. No public operator token.
 5. Check free availability in the nearest mutually supported region before provisioning. Validate secret rotation, bounded concurrency, abuse limits, storage retention, backups and restore, plus a tested rollback before activation. No card entry, paid fallback or implicit upgrade. Pause if limits are threatened.
 
 ## Capacity assumptions
@@ -27,7 +27,7 @@ At 16 minutes of Render activity per round, estimate 397 hours/month of 750 shar
 
 Build the repository root with `docker build -f Dockerfile.monitor -t ci-watch .`. The final image runs a single non-root process with migrations and CA roots. Use this Dockerfile for a Render Free web service, health path /health, manual deploys from verified main revisions and a separate Neon Free Postgres 17 project in Singapore. Only the monitor needs database access. Use a direct connection with sslmode=verify-full. Do not copy the order demo environment.
 
-Set DATABASE_URL and the two QStash signing keys as Render secrets. Use the same QStash region for keys and schedule. Render supplies the hostname and port. The QStash publish token stays out of the application. Verify GET /, GET /health, unsigned POST /collect (401), and absence of /metrics, /v1/events and /control routes before adding the schedule. The operator dashboard remains local.
+Set DATABASE_URL and the two QStash signing keys as Render secrets. Use the same QStash region for keys and schedule. Render supplies the hostname and port. The QStash publish token stays out of the application. Verify GET /, GET /health, unsigned POST /collect (401), and absence of /metrics, /v1/events and /control routes before adding the schedule. Configure the [owner verifier](unified-app.md#owner-access-and-rotation) separately. The original local dashboard still uses its own credentials.
 
 ## Activation and recovery
 

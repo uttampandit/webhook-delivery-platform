@@ -4,7 +4,7 @@
 
 A store has accepted an order. Fulfillment acknowledges it, but the notification service is down. Follow the two independent deliveries. See why one retries, why the same operation ID matters if an acknowledgment disappears, and what an operator can safely replay. Then open a real CI failure, inspect the infrastructure evidence and follow an eligible alert through the same delivery engine.
 
-Keep [one bookmarked URL](https://ci-watch-uttampandit.onrender.com/) and one navigation bar. Label each screen **Live snapshot**, **Recorded drill** or **Simulation**. The public monitor and playground are the first release. Owner access, live hosted delivery and interactive investigation details have separate acceptance checks below. The [existing local dashboard](monitoring.md) stays usable throughout.
+Keep [one bookmarked URL](https://ci-watch-uttampandit.onrender.com/) and one navigation bar. Label each screen **Live snapshot**, **Recorded drill** or **Simulation**. Start at the [public tour](https://ci-watch-uttampandit.onrender.com/tour). Owner access, hosted delivery and investigation details have separate acceptance checks below. The [existing local dashboard](monitoring.md) stays usable throughout.
 
 ## Hosting and cost envelope
 
@@ -78,3 +78,11 @@ Login replaces the one in-memory session. It expires after 15 minutes or on rest
 Sign in, choose Run drill and start a healthy order, lose one acknowledgment, or exhaust retries. The last case can take about 20 seconds. Inspect both operations and their effect counts. Choose Recover and replay on the stopped row. The second cycle retains the operation ID. Delivery history on the public site remains a recording.
 
 A tab retains a pending command and its idempotency key in session storage across ambiguous responses. Retry that same command. The server serializes scheduling with a dedicated PostgreSQL advisory lock, checks active deliveries, and allows ten new orders and ten replays per UTC day. An interruption after acceptance can leave pending work for the next wake. The owner can recover only predefined drill deliveries. Alert receipts are separate. Set MONITOR_DISABLE_DRILLS to any nonempty value and redeploy to block new owner commands. Pending accepted deliveries can still complete.
+
+## Launch and rollback checks
+
+Follow the [tour](https://ci-watch-uttampandit.onrender.com/tour) on desktop and mobile without signing in. Test the direct Receipt link, a numbered explanation and the public source list. Run `sh scripts/monitor-smoke.sh` after each release. Confirm login, rejection of anonymous reads, session expiry or logout, and a single receipt after retry. Check the QStash delivery log against the timestamp in CI Watch. A successful scheduler response can still include incomplete provider coverage.
+
+Build both revisions as separate monitor images. Run `bash scripts/monitor-rollback.sh CURRENT_IMAGE PREVIOUS_IMAGE` with Docker, curl and OpenSSL. This script uses synthetic checkpoints in an isolated PostgreSQL 17 container with TLS, restores a dump to a second database, starts the previous image and then the current image against the restored state, and checks the health, history and checkpoint results. It does not touch Neon, test a managed backup or roll back the deployed service. Use the [recovery runbook](deployment-plan.md#activation-and-recovery) for a real incident. Retain the verified previous image and never reverse a migration on the live database.
+
+The launch review is separate from the 14-day pilot. Record sample sizes, gaps and reviewed false matches before publishing reliability measurements. Neither public repository coverage nor synthetic orders measure customer adoption.

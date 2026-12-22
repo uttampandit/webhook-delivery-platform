@@ -34,7 +34,7 @@ func TestOwnerBoundary(t *testing.T) {
 	call := func(method, path, source, body string, c *http.Cookie, csrf string, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		rec := ownerRequest(o, method, path, source, body, c, csrf)
-		if rec.Code != want || !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") || strings.Contains(rec.Body.String(), o.token) || strings.Contains(rec.Body.String(), key) {
+		if rec.Code != want || rec.Header().Get("Referrer-Policy") != "same-origin" || !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") || strings.Contains(rec.Body.String(), o.token) || strings.Contains(rec.Body.String(), key) {
 			t.Fatal(path, rec.Code)
 		}
 		return rec
