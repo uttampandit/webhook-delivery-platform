@@ -386,3 +386,11 @@ func (settings Settings) PostgreSQLStatementTimeout() string {
 	}
 	return strconv.FormatInt(int64(ms), 10)
 }
+
+// MonitorRegistry uses stable logical addresses. The hosted sender maps only
+// these exact snapshots to its process-owned loopback listeners.
+func MonitorRegistry() Registry {
+	r, _ := RegistryForMode(RunModeHost)
+	r.tenant.Name = "CI monitor"
+	return r
+}

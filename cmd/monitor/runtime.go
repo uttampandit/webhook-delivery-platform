@@ -143,9 +143,14 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 	if err := store.Apply(ctx, pool, "migrations"); err != nil {
 		return err
 	}
-	if _, err := pool.Exec(ctx, "INSERT INTO tenants(id,name) VALUES($1,'CI monitor') ON CONFLICT DO NOTHING", config.TenantID); err != nil {
+	if err := store.Seed(ctx, pool, config.MonitorRegistry()); err != nil {
 		return err
 	}
+	engine, err := newEngine(pool)
+	if err != nil {
+		return err
+	}
+	defer engine.close()
 	var dashboard dashboard
 	raw, err := os.ReadFile("/hosted/drill.v1.json")
 	if err != nil {
@@ -169,10 +174,13 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 		default:
 			return store.ErrRoundBusy
 		}
+		c, cancel := context.WithTimeout(c, 212*time.Second)
+		defer cancel()
 		if err := store.Collect(c, pool, config.TenantID, slot, token); err != nil {
 			return err
 		}
-		return dashboard.refresh(c, pool)
+		refreshErr := dashboard.refresh(c, pool)
+		return errors.Join(refreshErr, engine.round(c))
 	}})
 	srv := http.Server{Addr: ":" + os.Getenv("PORT"), Handler: mux, ReadTimeout: 10 * time.Second, WriteTimeout: 225 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
 	done := make(chan error, 1)

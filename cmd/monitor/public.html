@@ -48,6 +48,7 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 {{else}}<article>No recent investigations in this snapshot.</article>
 <details class="ci"><summary>Example investigation · Synthetic</summary><p>Checkout failed at 10:02 UTC. A Git operations incident ran from 10:01 to 10:04. A rerun at 10:08 passed. Check the logs before assigning a cause.</p></details>{{end}}</section>
 <script type="module" src="/history/app.js"></script>
+<h2>Private alert inbox</h2><article>Only a fresh, relevant failure in this project can trigger a signed delivery. External workflows provide context only. Receipts stay private. <a href="/history?case=timeout">See a recorded response loss</a></article>
 <footer>Source times show the last complete scan. Partial means coverage has gaps. Stale means over 45 minutes old. Open counts reflect saved reports. Each investigation shows the latest assessment per workflow at collection time. An overlap cannot establish the cause of a failure.</footer>
 </main></html>
 {{end}}

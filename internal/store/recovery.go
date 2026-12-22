@@ -12,11 +12,14 @@ import (
 
 // A statement-stable cutoff allows an index range on the lease deadline.
 // The recovery transaction still checks the current database time after locking.
-const selectExpiredDeliveries = `SELECT id::text
+const expiredPredicate = `SELECT id::text
 	FROM deliveries
-	WHERE status='in_flight' AND lease_until<=statement_timestamp()
+	WHERE status='in_flight' AND lease_until<=statement_timestamp()`
+const expiredOrder = `
 	ORDER BY lease_until, deliveries.id
 	LIMIT 100 FOR UPDATE SKIP LOCKED`
+
+const selectExpiredDeliveries = expiredPredicate + expiredOrder
 
 var ErrRecoveryUnavailable = errors.New("recovery store unavailable")
 var ErrRecoveryCommitUnknown = errors.New("recovery commit outcome is unknown")
@@ -44,6 +47,18 @@ func (r *RecoveryRepository) RecoverExpired(ctx context.Context) (int, error) {
 // RecoverExpiredDetailed returns the number of unconfirmed attempts closed and
 // the subset that became terminally dead in the same committed batch.
 func (r *RecoveryRepository) RecoverExpiredDetailed(ctx context.Context) (int, int, error) {
+	return r.recoverBatch(ctx, selectExpiredDeliveries)
+}
+
+// RecoverTenant limits hosted lease recovery to the configured tenant.
+func (r *RecoveryRepository) RecoverTenant(ctx context.Context, tenant string) error {
+	if !isCanonicalUUID(tenant) {
+		return ErrInvalidInput
+	}
+	_, _, err := r.recoverBatch(ctx, expiredPredicate+" AND tenant_id=$1"+expiredOrder, tenant)
+	return err
+}
+func (r *RecoveryRepository) recoverBatch(ctx context.Context, query string, args ...any) (int, int, error) {
 	ctx, cancel := context.WithTimeout(ctx, r.timeout)
 	defer cancel()
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
@@ -51,7 +66,7 @@ func (r *RecoveryRepository) RecoverExpiredDetailed(ctx context.Context) (int, i
 		return 0, 0, ErrRecoveryUnavailable
 	}
 	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, selectExpiredDeliveries)
+	rows, err := tx.Query(ctx, query, args...)
 	if err != nil {
 		return 0, 0, ErrRecoveryUnavailable
 	}

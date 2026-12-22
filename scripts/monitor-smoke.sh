@@ -20,6 +20,8 @@ check GET /playground/replay 200
 check POST /playground/replay 405
 curl -fsS --max-time 15 "$base/playground/replay" | grep -q 'notify-1042'
 check POST /collect 401
+check POST /webhook 404
+check GET /v1/inbox 404
 check GET /metrics 404
 check GET /v1/events 404
 check GET /control/scenarios 404

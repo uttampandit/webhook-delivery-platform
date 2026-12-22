@@ -60,3 +60,9 @@ The [history page](https://ci-watch-uttampandit.onrender.com/history) uses the w
 Open CI Watch and expand a recent investigation. Evidence comes from the cached evaluation, with up to five intervals and five reports. Provider names and incident IDs identify the original report. Only normalized step categories and reviewed component names appear. Check the freshness badges and the original run before acting. With no findings the example is explicitly synthetic.
 
 On Delivery history, expand Explain incident and select a numbered citation. This restores the full drill and focuses the corresponding attempt. The server computes the explanation once with the same rules used locally. No hosted language model, browser token or database query is needed.
+
+## Hosted alert path
+
+After collection a signed wake can accept up to ten eligible first-party intents and claim up to ten deliveries per destination. A shared 212-second deadline covers collection, snapshot refresh and at most 25 seconds of worker time. A retry may wait until the next wake. A superseded finding may cease to qualify for a first receipt. External repositories cannot create an alert. No chat, email or third-party webhook is configured.
+
+Two process-local HTTP listeners bind only to IPv4 loopback. Each gets a distinct random signing key on startup. A delivery must match the fixed registry address and key reference before the worker selects the corresponding listener. Retries sign the persisted body with the current process key, retaining the operation ID. PostgreSQL fences stale workers and the inbox stores at most one receipt per operation. A crash after the receiver commits can still cause another request. Roll back to the preceding image to suspend hosted dispatch without discarding pending deliveries.

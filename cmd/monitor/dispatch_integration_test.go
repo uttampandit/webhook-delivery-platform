@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/uttampandit/webhook-delivery-platform/internal/api"
 	"github.com/uttampandit/webhook-delivery-platform/internal/config"
 	"github.com/uttampandit/webhook-delivery-platform/internal/delivery"
@@ -69,19 +71,7 @@ func TestAlertDelivery(t *testing.T) {
 	}))
 	defer destination.Close()
 	exec("UPDATE destinations SET url=$1 WHERE code='notification'", destination.URL+"/webhook")
-	exec(`INSERT INTO monitor_sources(tenant_id,provider,last_complete_at) VALUES($1,'github',now())`, tenant)
-	exec(`INSERT INTO ci_sources VALUES($1,1441693348,457711519,'main','uttampandit/webhook-delivery-platform','verify.yml',now(),now(),1,NULL)`, tenant)
-	exec(`INSERT INTO monitor_incidents VALUES($1,'github','case1','Test','investigating','investigating',ARRAY['8l4ygp009s5s'],now()-interval '2 minutes',now()-interval '2 minutes',NULL,now(),now(),'catchup')`, tenant)
-	exec(`INSERT INTO ci_attempts(tenant_id,repository_id,workflow_id,branch,run_id,attempt,outcome,updated_at,started_at,observed_at,complete,link,jobs,alert_candidate)
- SELECT $1,1441693348,457711519,'main',1,1,'failure',now()-interval '10 seconds',now()-interval '1 minute',now(),true,'',
- jsonb_build_array(jsonb_build_object('ID',1,'Outcome','failure','failed_steps',jsonb_build_array(jsonb_build_object('Number',1,'Outcome','failure','Label','checkout','started_at',now()-interval '1 minute','completed_at',now()-interval '10 seconds')))),true`, tenant)
-	for range 2 {
-		r, e := store.NewEventRepository(pool).Investigate(ctx, tenant, store.RunKey{Repository: "uttampandit/webhook-delivery-platform", RunID: 1, Attempt: 1}, true)
-		must(e)
-		if r.Assessment != "relevant" {
-			t.Fatal(r)
-		}
-	}
+	createFinding(t, ctx, pool)
 	var public dashboard
 	must(public.refresh(ctx, pool))
 	page := public.data.Load()
@@ -178,5 +168,87 @@ func TestAlertDelivery(t *testing.T) {
 	must(pool.QueryRow(ctx, "SELECT count(*) FROM monitor_inbox WHERE operation_id=$1", op).Scan(&n))
 	if n != 1 || calls.Load() != 6 {
 		t.Fatal(n, calls.Load())
+	}
+}
+
+func createFinding(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	tenant := config.TenantID
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec := func(q string, args ...any) { t.Helper(); _, err := pool.Exec(ctx, q, args...); must(err) }
+	exec(`INSERT INTO monitor_sources(tenant_id,provider,last_complete_at) VALUES($1,'github',now())`, tenant)
+	exec(`INSERT INTO ci_sources VALUES($1,1441693348,457711519,'main','uttampandit/webhook-delivery-platform','verify.yml',now(),now(),1,NULL)`, tenant)
+	exec(`INSERT INTO monitor_incidents VALUES($1,'github','case1','Test','investigating','investigating',ARRAY['8l4ygp009s5s'],now()-interval '2 minutes',now()-interval '2 minutes',NULL,now(),now(),'catchup')`, tenant)
+	exec(`INSERT INTO ci_attempts(tenant_id,repository_id,workflow_id,branch,run_id,attempt,outcome,updated_at,started_at,observed_at,complete,link,jobs,alert_candidate)
+ SELECT $1,1441693348,457711519,'main',1,1,'failure',now()-interval '10 seconds',now()-interval '1 minute',now(),true,'',
+ jsonb_build_array(jsonb_build_object('ID',1,'Outcome','failure','failed_steps',jsonb_build_array(jsonb_build_object('Number',1,'Outcome','failure','Label','checkout','started_at',now()-interval '1 minute','completed_at',now()-interval '10 seconds')))),true`, tenant)
+	for range 2 {
+		r, e := store.NewEventRepository(pool).Investigate(ctx, tenant, store.RunKey{Repository: "uttampandit/webhook-delivery-platform", RunID: 1, Attempt: 1}, true)
+		must(e)
+		if r.Assessment != "relevant" {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestHostedDelivery(t *testing.T) {
+	ctx := t.Context()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	db, err := testutil.NewDatabase(ctx, t)
+	must(err)
+	pool := db.Pool
+	must(store.Apply(ctx, pool, "../../migrations"))
+	must(store.Seed(ctx, pool, config.MonitorRegistry()))
+	createFinding(t, ctx, pool)
+	first, err := newEngine(pool)
+	must(err)
+	defer first.close()
+	// Lose the sender's completion after the inbox commits.
+	pending, err := store.PendingAlerts(ctx, pool, config.TenantID)
+	must(err)
+	if len(pending) != 1 {
+		t.Fatal(len(pending))
+	}
+	req, err := store.ValidateEventRequest(pending[0].Body)
+	must(err)
+	_, err = store.NewEventRepository(pool).AcceptEvent(ctx, config.TenantID, pending[0].Key, req)
+	must(err)
+	l := first.lanes[1]
+	claims, err := l.claim.ClaimDue(ctx, 1)
+	must(err)
+	if len(claims) != 1 {
+		t.Fatal(claims)
+	}
+	if first.lanes[0].send(ctx, claims[0]).Outcome != delivery.LocalFailure {
+		t.Fatal("wrong route")
+	}
+	if l.send(ctx, claims[0]).Outcome != delivery.Acknowledged {
+		t.Fatal("missing ack")
+	}
+	first.close()
+	_, err = pool.Exec(ctx, "UPDATE deliveries SET lease_until=now()-interval '1 second'")
+	must(err)
+	next, err := newEngine(pool)
+	must(err)
+	defer next.close()
+	must(next.round(ctx))
+	_, err = pool.Exec(ctx, "UPDATE deliveries SET next_attempt_at=now() WHERE status='pending'")
+	must(err)
+	must(next.round(ctx))
+	must(next.round(ctx))
+	var count int
+	must(pool.QueryRow(ctx, `SELECT count(*) FROM monitor_alerts WHERE received_at IS NOT NULL AND lifetime_attempt_count=2 AND status='succeeded' AND operation_id=$1`, claims[0].DeliveryID).Scan(&count))
+	if count != 1 {
+		t.Fatal(count)
 	}
 }
