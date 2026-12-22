@@ -48,6 +48,9 @@ type CIReport struct {
 }
 
 func SyncCI(ctx context.Context, pool *pgxpool.Pool, tenant string) ([]CIReport, error) {
+	return syncCI(ctx, pool, tenant, "")
+}
+func syncCI(ctx context.Context, pool *pgxpool.Pool, tenant, token string) ([]CIReport, error) {
 	conn, err := pgx.ConnectConfig(ctx, pool.Config().ConnConfig)
 	if err != nil {
 		return nil, err
@@ -62,6 +65,7 @@ func SyncCI(ctx context.Context, pool *pgxpool.Pool, tenant string) ([]CIReport,
 	}
 	scanner := monitor.NewScanner(ciBudget{conn})
 	defer scanner.Close()
+	scanner.UsePublicToken(token)
 	var reports []CIReport
 	for _, w := range monitor.Sources() {
 		cursor, err := ciCursor(ctx, conn, tenant, w)

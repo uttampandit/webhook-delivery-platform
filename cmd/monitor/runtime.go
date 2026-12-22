@@ -102,7 +102,7 @@ func local(ctx context.Context, pool *pgxpool.Pool, cmd string) error {
 		}
 		return err
 	case "collect":
-		return store.Collect(ctx, pool, tenant, store.Slot(time.Now()))
+		return store.Collect(ctx, pool, tenant, store.Slot(time.Now()), "")
 	}
 	_, err := pool.Exec(ctx, `INSERT INTO monitor_local VALUES($1,$2) ON CONFLICT(tenant_id) DO UPDATE SET enabled=excluded.enabled`, tenant, cmd == "start")
 	if err != nil || cmd == "stop" {
@@ -116,7 +116,7 @@ func local(ctx context.Context, pool *pgxpool.Pool, cmd string) error {
 		}
 		slot := store.Slot(time.Now())
 		if slot.After(last) {
-			if err := store.Collect(ctx, pool, tenant, slot); err != nil {
+			if err := store.Collect(ctx, pool, tenant, slot, ""); err != nil {
 				return err
 			}
 			last = slot
@@ -131,6 +131,10 @@ func local(ctx context.Context, pool *pgxpool.Pool, cmd string) error {
 
 func serve(ctx context.Context, pool *pgxpool.Pool) error {
 	host := os.Getenv("RENDER_EXTERNAL_HOSTNAME")
+	token := os.Getenv("MONITOR_GITHUB_PUBLIC_TOKEN")
+	if token != "" && !strings.HasPrefix(token, "github_pat_") {
+		return errors.New("expected fine-grained token")
+	}
 	keys := [2]string{os.Getenv("QSTASH_CURRENT_SIGNING_KEY"), os.Getenv("QSTASH_NEXT_SIGNING_KEY")}
 	cfg := pool.Config().ConnConfig
 	if host == "" || keys[0] == "" || keys[1] == "" || cfg.TLSConfig == nil || strings.Contains(cfg.Host, "-pooler") {
@@ -157,7 +161,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 		default:
 			return store.ErrRoundBusy
 		}
-		if err := store.Collect(c, pool, config.TenantID, slot); err != nil {
+		if err := store.Collect(c, pool, config.TenantID, slot, token); err != nil {
 			return err
 		}
 		return dashboard.refresh(c, pool)

@@ -19,12 +19,12 @@ func Slot(now time.Time) time.Time {
 	return now.UTC().Add(-7 * time.Minute).Truncate(30 * time.Minute).Add(7 * time.Minute)
 }
 
-func Collect(ctx context.Context, pool *pgxpool.Pool, tenant string, slot time.Time) error {
+func Collect(ctx context.Context, pool *pgxpool.Pool, tenant string, slot time.Time, token string) error {
 	return round(ctx, pool, tenant, slot, func(ctx context.Context) (bool, error) {
 		var feeds []Poll
 		var wg sync.WaitGroup
 		wg.Go(func() { feeds = SyncStatus(ctx, pool, tenant, monitor.GitHub, monitor.Docker, monitor.Cloudflare) })
-		ci, err := SyncCI(ctx, pool, tenant)
+		ci, err := syncCI(ctx, pool, tenant, token)
 		wg.Wait()
 		if err != nil {
 			return true, err

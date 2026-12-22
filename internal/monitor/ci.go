@@ -74,6 +74,7 @@ type Budget interface {
 	DeferUntil(context.Context, time.Time) error
 }
 type Scanner struct {
+	token   string
 	limited bool
 	left    int
 	client  *http.Client
@@ -87,7 +88,9 @@ func NewScanner(b Budget) *Scanner {
 	return &Scanner{client: client(), base: "https://api.github.com", budget: b}
 }
 
-func (s *Scanner) Close() { s.client.CloseIdleConnections() }
+// UsePublicToken applies only to fixed Actions endpoints, never to status feeds.
+func (s *Scanner) UsePublicToken(token string) { s.token = token }
+func (s *Scanner) Close()                      { s.client.CloseIdleConnections() }
 
 func (s *Scanner) Err() error { return s.err }
 
@@ -127,7 +130,7 @@ func (s *Scanner) get(ctx context.Context, w Source, path string, dest any) stri
 		return "quota_deferred"
 	}
 	var r Result
-	data, stop := fetch(ctx, s.client, s.base+"/repos/"+w.Repository+"/actions/"+path, &r)
+	data, stop := fetchWithToken(ctx, s.client, s.base+"/repos/"+w.Repository+"/actions/"+path, &r, s.token)
 	if stop {
 		s.retry = time.Now().UTC().Add(time.Minute)
 		if r.RetryAt != nil && r.RetryAt.After(s.retry) {

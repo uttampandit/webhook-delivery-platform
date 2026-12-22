@@ -21,6 +21,7 @@ em{display:inline-block;color:#8a5109;background:#fff1cf;padding:3px 10px;border
 <h2>Incident feeds</h2>
 <div class="cards">{{range .Providers}}<article><div class="meta"><a href="{{.Link}}"><b>{{.Name}} ↗</b></a><em class="{{call $.State .}}">{{call $.State .}}</em></div><strong>{{.Result}}</strong><small>{{stamp .Complete}}</small></article>{{end}}</div>
 <h2>Latest workflow attempts</h2>
+{{if .Retry}}<article><b>GitHub API limit</b><p>At the last scan, requests were deferred until {{stamp .Retry}}. Collection resumes on the next scheduled run after that time.</p></article>{{end}}
 <section>{{range .Workflows}}<div class="row"><div><a href="{{.Link}}"><b>{{.Name}} ↗</b></a><small>{{.Note}}</small></div><strong class="{{.Result}}">{{.Result}}</strong><div><em class="{{call $.State .}}">{{call $.State .}}</em><small>{{stamp .Complete}}</small></div></div>{{end}}</section>
 <h2>Failure investigations · last 24 hours</h2>
 <section>{{range .Findings}}<div class="row"><div><a href="{{.Link}}">{{.Name}} ↗</a><small>{{.Note}}</small></div><strong>{{.Result}}</strong><div>{{stamp .Complete}}</div></div>{{else}}<article>No recent investigations in this snapshot.</article>{{end}}</section>

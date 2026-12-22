@@ -115,7 +115,7 @@ From the same database subshell, run `go run ./cmd/monitor status-sync`. It chec
 
 Each provider has its own last complete scan, retry time and gap. A failed fetch leaves that checkpoint untouched and delays its next request for at least 30 minutes or longer if throttled. An interrupted fetch reservation expires after 90 seconds. A nonzero exit can include successful results from other providers. A missing open incident remains open and can leave a gap until it is observable again. Links use the known provider domain and validated ID. Response URLs are ignored.
 
-The client uses an identifying User-Agent and the JSON APIs only. Cloudflare explicitly documents automated API access. No specific numeric polling allowance was confirmed for Docker. Use the [deployment plan](deployment-plan.md) as a proposed cadence, review provider rules before unattended activation and stop on access restrictions. There is no automatic schedule in this release.
+The client uses an identifying User-Agent and the JSON APIs only. Cloudflare explicitly documents automated API access. No specific numeric polling allowance was confirmed for Docker. The [hosted monitor](deployment-plan.md) is scheduled every 30 minutes. Honor throttling and pause on access restrictions. Local collection remains opt-in.
 
 ## Local incident inbox
 

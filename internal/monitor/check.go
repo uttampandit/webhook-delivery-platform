@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -83,6 +84,10 @@ func check(ctx context.Context, c *http.Client, statusBase, apiBase string) []Re
 // fetch returns true when further requests to this origin should stop.
 // Never expose response text, redirect targets or underlying transport errors.
 func fetch(ctx context.Context, c *http.Client, url string, r *Result) ([]byte, bool) {
+	return fetchWithToken(ctx, c, url, r, "")
+}
+
+func fetchWithToken(ctx context.Context, c *http.Client, url string, r *Result, token string) ([]byte, bool) {
 	defer func() { r.CheckedAt = time.Now().UTC() }()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -91,6 +96,13 @@ func fetch(ctx context.Context, c *http.Client, url string, r *Result) ([]byte, 
 	}
 	req.Header.Set("User-Agent", "webhook-delivery-platform/monitor (+https://github.com/uttampandit/webhook-delivery-platform)")
 	req.Header.Set("Accept", "application/json")
+	if token != "" {
+		if req.URL.Scheme != "https" || req.URL.Host != "api.github.com" || req.URL.User != nil || !strings.HasPrefix(req.URL.Path, "/repos/") {
+			r.Error = "request"
+			return nil, false
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 	res, err := c.Do(req)
 	if err != nil {
 		r.Error = "unavailable"

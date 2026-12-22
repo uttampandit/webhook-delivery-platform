@@ -34,6 +34,7 @@ type sourceRow struct {
 	Partial                  bool
 }
 type snapshot struct {
+	Retry                          *time.Time
 	At                             *time.Time
 	Providers, Workflows, Findings []sourceRow
 }
@@ -47,6 +48,9 @@ func (d *dashboard) refresh(ctx context.Context, pool *pgxpool.Pool) error {
 	var page snapshot
 	err := pgx.BeginTxFunc(ctx, pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, "SELECT max(completed_at) FROM monitor_rounds WHERE tenant_id=$1", tenant).Scan(&page.At); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT max(retry_at) FROM ci_requests WHERE retry_at>now()").Scan(&page.Retry); err != nil {
 			return err
 		}
 		for _, p := range []monitor.Provider{monitor.GitHub, monitor.Docker, monitor.Cloudflare} {

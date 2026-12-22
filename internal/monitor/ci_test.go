@@ -152,3 +152,32 @@ func TestCIRunPagination(t *testing.T) {
 		t.Fatal("missed rollover")
 	}
 }
+
+type transportFunc func(*http.Request) (*http.Response, error)
+
+func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestPublicActionsCredentialBoundary(t *testing.T) {
+	s := NewScanner(&testBudget{})
+	defer s.Close()
+	s.UsePublicToken("fixture")
+	calls := 0
+	s.client.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if r.URL.Host != "api.github.com" || r.Header.Get("Authorization") != "Bearer fixture" {
+			t.Fatal("unexpected request")
+		}
+		return &http.Response{StatusCode: 302, Header: http.Header{"Location": []string{"https://example.org/"}}, Body: http.NoBody, Request: r}, nil
+	})
+	if got := s.get(t.Context(), Sources()[0], "runs", nil); got != "http_302" {
+		t.Fatal(got)
+	}
+	for _, s.base = range []string{"http://api.github.com", "https://example.org", "https://www.githubstatus.com"} {
+		if got := s.get(t.Context(), Sources()[0], "runs", nil); got != "request" {
+			t.Fatal(got)
+		}
+	}
+	if calls != 1 {
+		t.Fatal(calls)
+	}
+}

@@ -1,0 +1,22 @@
+#!/bin/sh
+# Check only our public monitor. No token or valid signature is used.
+set -eu
+base=https://ci-watch-uttampandit.onrender.com
+check() {
+  code=$(curl --max-time 120 -sS -X "$1" -o /dev/null -w '%{http_code}' "$base$2")
+  printf '%s %s %s\n' "$1" "$2" "$code"
+  [ "$code" = "$3" ]
+}
+check GET /health 200
+check GET / 200
+check POST /collect 401
+check GET /metrics 404
+check GET /v1/events 404
+check GET /control/scenarios 404
+page=$(curl -fsS --max-time 15 "$base/")
+echo "$page" | grep -q 'fresh sources'
+if echo "$page" | grep -Eq 'postgres(ql)?://|QSTASH_|API_TOKEN|operation_id|request_key'; then
+  echo 'Unexpected private field' >&2
+  exit 1
+fi
+echo "$page" | grep -oE '[0-8] / 8' | head -1
