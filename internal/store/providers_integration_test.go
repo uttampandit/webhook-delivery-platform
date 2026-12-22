@@ -106,7 +106,8 @@ func TestProviderInvestigation(t *testing.T) {
 	defer cancel()
 	pool := monitorFixture(t, ctx)
 	tenant := config.TenantID
-	start := time.Now().UTC().Add(-time.Minute)
+	// Jobs retain JSON nanoseconds while PostgreSQL timestamps store microseconds.
+	start := time.Now().UTC().Add(-time.Minute).Truncate(time.Microsecond)
 	end := start.Add(time.Second * 40)
 	for _, p := range []monitor.Provider{monitor.GitHub, monitor.Docker, monitor.Cloudflare} {
 		f := incidentFeed()
