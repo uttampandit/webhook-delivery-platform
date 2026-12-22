@@ -66,3 +66,30 @@ func TestOwnerBoundary(t *testing.T) {
 	}
 	call("POST", "/session", origin, "key="+key, nil, "", 429)
 }
+
+func TestDrillBoundary(t *testing.T) {
+	o, key := testOwner(t, &engine{})
+	c := ownerRequest(o, "POST", "/session", o.origin, "key="+key, nil, "").Result().Cookies()[0]
+	post := func(body, csrf string, cookie *http.Cookie, want int) {
+		t.Helper()
+		r := httptest.NewRequest("POST", "https://example.org/operator/drills", strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("Origin", o.origin)
+		r.Header.Set("Idempotency-Key", strings.Repeat("f", 32))
+		r.Header.Set("X-CSRF-Token", csrf)
+		if cookie != nil {
+			r.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		o.ServeHTTP(rec, r)
+		if rec.Code != want {
+			t.Fatal(rec.Code)
+		}
+	}
+	post("{}", o.csrf, nil, 401)
+	post("{}", "", c, 401)
+	post(`{"mode":"healthy","url":"https://example.com"}`, o.csrf, c, 400)
+	post(strings.Repeat("a", 514), o.csrf, c, 400)
+	o.disabled = true
+	post(`{"mode":"healthy"}`, o.csrf, c, 403)
+}

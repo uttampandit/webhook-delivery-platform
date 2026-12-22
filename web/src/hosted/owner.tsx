@@ -1,3 +1,4 @@
+import { Drills } from "./Drills";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { DeliveryWorkspace } from "../App";
@@ -59,7 +60,7 @@ function Owner() {
     <main className="shell">
       <header className="topbar">
         <div>
-          <p className="eyebrow">Owner · Read only</p>
+          <p className="eyebrow">Owner · Private</p>
           <h1>Webhook delivery</h1>
         </div>
         <button type="button" className="secondary-button" onClick={logout}>
@@ -71,13 +72,14 @@ function Owner() {
       </p>
       {failed && <p role="alert">Request failed. Reload to check the session and try again.</p>}
       <nav className="ci-nav">
-        {["Deliveries", "CI investigations", "Alert inbox"].map((name) => (
+        {["Deliveries", "Run drill", "CI investigations", "Alert inbox"].map((name) => (
           <button type="button" key={name} aria-pressed={name === view} onClick={() => show(name)}>
             {name}
           </button>
         ))}
       </nav>
       {view === "Deliveries" && destinations.length > 0 && <DeliveryWorkspace destinations={destinations} />}
+      {view === "Run drill" && csrf && <Drills csrf={csrf} />}
       {view === "CI investigations" && <Investigations />}
       {view === "Alert inbox" && (
         <section className="workspace">

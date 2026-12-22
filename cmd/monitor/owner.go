@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"html/template"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,7 @@ const sessionName = "__Host-delivery"
 const lifetime = 15 * time.Minute
 
 type owner struct {
+	disabled      bool
 	mu            sync.Mutex
 	origin, token string
 	verifier      []byte
@@ -40,7 +42,7 @@ func newOwner(host, hash string, e *engine) *owner {
 	if err != nil || len(verifier) != 32 {
 		return nil
 	}
-	o := &owner{origin: "https://" + host, verifier: verifier, engine: e, token: randomText()}
+	o := &owner{disabled: os.Getenv("MONITOR_DISABLE_DRILLS") != "", origin: "https://" + host, verifier: verifier, engine: e, token: randomText()}
 	o.reads = api.NewHandler(config.MonitorReader(o.token), store.NewAPIReadRepository(e.pool))
 	return o
 }
@@ -144,6 +146,10 @@ func (o *owner) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if csrf == "" {
 		w.WriteHeader(401)
+		return
+	}
+	if path == "/operator/drills" {
+		o.drills(w, r)
 		return
 	}
 	if r.Method == "POST" && path == "/operator/logout" {

@@ -31,7 +31,7 @@ func (r *ReplayRepository) Replay(ctx context.Context, tenantID, deliveryID, key
 	if r == nil || r.pool == nil {
 		return empty, ErrStoreUnavailable
 	}
-	if !isCanonicalUUID(tenantID) || !isCanonicalUUID(deliveryID) || ValidateIdempotencyKey(key) != nil || actor != "local-operator" || expectedCycle < 0 {
+	if !isCanonicalUUID(tenantID) || !isCanonicalUUID(deliveryID) || ValidateIdempotencyKey(key) != nil || (actor != "local-operator" && actor != "hosted-owner") || expectedCycle < 0 {
 		return empty, ErrInvalidInput
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -50,7 +50,7 @@ func (r *ReplayRepository) Replay(ctx context.Context, tenantID, deliveryID, key
 		if err != nil {
 			return empty, ErrStoreUnavailable
 		}
-		if result.DeliveryID != deliveryID {
+		if result.DeliveryID != deliveryID || (actor == "hosted-owner" && result.CycleNo-1 != expectedCycle) {
 			return empty, ErrIdempotencyConflict
 		}
 		result.Deduplicated = true
