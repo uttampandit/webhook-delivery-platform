@@ -68,6 +68,7 @@ func SyncCI(ctx context.Context, pool *pgxpool.Pool, tenant string) ([]CIReport,
 		if err != nil {
 			return nil, err
 		}
+		scanner.LimitWorkflow(4)
 		scan := scanner.ScanWorkflow(ctx, w, cursor)
 		if scanner.Err() != nil {
 			return nil, scanner.Err()

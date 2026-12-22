@@ -3,6 +3,7 @@ module github.com/uttampandit/webhook-delivery-platform
 go 1.27.0
 
 require (
+	github.com/golang-jwt/jwt/v5 v5.4.0
 	github.com/jackc/pgx/v5 v5.12.0
 	github.com/prometheus/client_golang v1.25.0
 )

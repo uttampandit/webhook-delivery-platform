@@ -74,11 +74,13 @@ type Budget interface {
 	DeferUntil(context.Context, time.Time) error
 }
 type Scanner struct {
-	client *http.Client
-	base   string
-	budget Budget
-	retry  time.Time
-	err    error
+	limited bool
+	left    int
+	client  *http.Client
+	base    string
+	budget  Budget
+	retry   time.Time
+	err     error
 }
 
 func NewScanner(b Budget) *Scanner {
@@ -99,6 +101,8 @@ func Sources() []Source {
 	return sources
 }
 
+// LimitWorkflow reserves capacity for later workflows without setting global backoff.
+func (s *Scanner) LimitWorkflow(n int) { s.limited = true; s.left = n }
 func (s *Scanner) get(ctx context.Context, w Source, path string, dest any) string {
 	if ctx.Err() != nil {
 		return "cancelled"
@@ -108,6 +112,12 @@ func (s *Scanner) get(ctx context.Context, w Source, path string, dest any) stri
 	}
 	if !s.retry.IsZero() {
 		return "quota_deferred"
+	}
+	if s.limited {
+		if s.left <= 0 {
+			return "workflow_budget"
+		}
+		s.left--
 	}
 	s.retry, s.err = s.budget.Reserve(ctx)
 	if s.err != nil {
