@@ -1,0 +1,11 @@
+**
+!go.mod
+!go.sum
+!cmd/monitor/
+!cmd/monitor/*.go
+!cmd/monitor/public.html
+!internal/
+!internal/**/*.go
+!migrations/
+!migrations/*.sql
+**/*_test.go

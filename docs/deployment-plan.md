@@ -22,3 +22,9 @@ At 16 minutes of Render activity per round, estimate 397 hours/month of 750 shar
 - 50 adds private alert delivery. Keep the local order path independent.
 - 51 implements the signed half-hour trigger and bounded recovery. Local mode stays opt-in.
 - 53–55 cover the read-only public view, deployment, health, restore and budget checks before the measured Task 52 pilot. Activation and pilot evidence remain separate decisions.
+
+## Isolated service
+
+Build the repository root with `docker build -f Dockerfile.monitor -t ci-watch .`. The final image runs a single non-root process with migrations and CA roots. Use this Dockerfile for a Render Free web service, health path /health, manual deploys from verified main revisions and a separate Neon Free Postgres 17 project in Singapore. Only the monitor needs database access. Use a direct connection with sslmode=verify-full. Do not copy the order demo environment.
+
+Set DATABASE_URL and the two QStash signing keys as Render secrets. Use the same QStash region for keys and schedule. Render supplies the hostname and port. The QStash publish token stays out of the application. Verify GET /, GET /health, unsigned POST /collect (401), and absence of /metrics, /v1/events and /control routes before adding the schedule. The operator dashboard remains local.
