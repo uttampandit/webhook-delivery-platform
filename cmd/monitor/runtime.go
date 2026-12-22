@@ -165,6 +165,9 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	mux := http.NewServeMux()
 	dashboard.routes(mux)
+	owner := newOwner(host, os.Getenv("MONITOR_OWNER_SHA256"), engine)
+	mux.Handle("/operator", owner)
+	mux.Handle("/operator/", owner)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	gate := make(chan struct{}, 1)
 	mux.Handle("POST /collect", trigger{"https://" + host + "/collect", keys, time.Now, func(c context.Context, slot time.Time) error {

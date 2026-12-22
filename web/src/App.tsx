@@ -182,7 +182,7 @@ function attemptFromLocation(): AttemptSelection | undefined {
   return { eventId: eventId.toLowerCase(), attemptId: attemptId.toLowerCase() };
 }
 
-function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] }) {
+export function DeliveryWorkspace({ destinations }: { destinations: DestinationDto[] }) {
   const [pendingReplays] = useState<PendingReplays>(() => new Map());
   const [selection, setSelection] = useState<{
     filter: EventFilter | null;

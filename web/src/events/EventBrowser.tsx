@@ -287,7 +287,7 @@ function EventListView({
 
   return (
     <div className="event-list-view">
-      {!filter && <CreateEvent destinations={destinations} onOpenEvent={openEvent} />}
+      {location.pathname!=="/operator" && !filter && <CreateEvent destinations={destinations} onOpenEvent={openEvent} />}
       <p aria-live="polite" className="event-live-status" role="status">
         {loading ? "Loading events…" : liveStatus}
       </p>
@@ -581,7 +581,7 @@ function DeliveryHistory({
         ) : null}
       </header>
       <ReceiverEvidence evidence={delivery.receiver_evidence} destination={delivery.destination_code} />
-      <ReplayAction delivery={delivery} onConflict={onReplayConflict} pendingReplays={pendingReplays} />
+      {location.pathname!=="/operator" && <ReplayAction delivery={delivery} onConflict={onReplayConflict} pendingReplays={pendingReplays} />}
       <dl className="delivery-facts">
         <div><dt>Operation ID</dt><dd><code>{delivery.operation_id}</code></dd></div>
         <div><dt>Cycle</dt><dd>{delivery.cycle_no} · {delivery.cycle_attempt_count} attempts this cycle</dd></div>

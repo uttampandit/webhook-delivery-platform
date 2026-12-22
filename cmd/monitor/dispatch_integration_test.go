@@ -252,3 +252,31 @@ func TestHostedDelivery(t *testing.T) {
 		t.Fatal(count)
 	}
 }
+
+func TestHostedOwnerRead(t *testing.T) {
+	ctx := t.Context()
+	db, err := testutil.NewDatabase(ctx, t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := db.Pool
+	if err = store.Apply(ctx, pool, "../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	if err = store.Seed(ctx, pool, config.MonitorRegistry()); err != nil {
+		t.Fatal(err)
+	}
+	o, key := testOwner(t, &engine{pool: pool})
+	login := ownerRequest(o, "POST", "/session", o.origin, "key="+key, nil, "")
+	cookie := login.Result().Cookies()[0]
+	for _, path := range []string{"/v1/destinations", "/v1/destinations/activity", "/v1/events", "/inbox", "/v1/destinations/activity/explanation"} {
+		method := "GET"
+		if strings.HasSuffix(path, "explanation") {
+			method = "POST"
+		}
+		w := ownerRequest(o, method, path, o.origin, "", cookie, o.csrf)
+		if w.Code != 200 || strings.Contains(w.Body.String(), o.token) || !strings.Contains(w.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal(path, w.Code)
+		}
+	}
+}

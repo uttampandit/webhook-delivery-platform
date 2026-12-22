@@ -145,7 +145,11 @@ export class ApiClient {
     }, timeoutMs);
     try {
       const headers = new Headers(init.headers);
-      headers.set("Authorization", `Bearer ${request.token}`);
+      const owner=location.pathname==="/operator";
+      if(owner){
+        path=`/operator${path}`;
+        headers.set("X-CSRF-Token",request.token);
+      }else headers.set("Authorization", `Bearer ${request.token}`);
       const response = await fetch(path, {
         ...init,
         headers,
@@ -155,6 +159,7 @@ export class ApiClient {
         throw new DOMException("The request was aborted.", "AbortError");
       }
       if (response.status === 401) {
+        if(owner)location.replace("/operator");
         session.logout("Your API token was rejected. Enter a valid token to continue.");
         throw new ApiError("Your API token was rejected.", 401);
       }

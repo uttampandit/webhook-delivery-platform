@@ -9,6 +9,7 @@ export function useVisiblePolling(
   intervalMs = 2_000,
   maxRetryDelayMs = 60_000,
 ): PollingStatus {
+  if(location.pathname==="/operator") intervalMs=Math.max(intervalMs,15000);
   const taskRef = useRef(task);
   const [status, setStatus] = useState<PollingStatus>(enabled ? "paused" : "idle");
   taskRef.current = task;

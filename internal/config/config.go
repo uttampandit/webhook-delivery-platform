@@ -394,3 +394,8 @@ func MonitorRegistry() Registry {
 	r.tenant.Name = "CI monitor"
 	return r
 }
+
+// MonitorReader supplies a process-only API identity and disables optional models.
+func MonitorReader(token string) Settings {
+	return Settings{runMode: RunModeHost, apiToken: token, dbStatementTimeout: 4 * time.Second}
+}

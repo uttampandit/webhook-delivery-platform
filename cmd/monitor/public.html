@@ -31,7 +31,7 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 <a href="/playground" {{if eq . "demo"}}aria-current="page"{{end}}>Delivery playground</a>
 <a href="/history" {{if eq . "history"}}aria-current="page"{{end}}>Delivery history</a>
 <a href="/" {{if eq . "live"}}aria-current="page"{{end}}>CI Watch</a>
-</div><a href="https://github.com/uttampandit/webhook-delivery-platform">Source on GitHub ↗</a></nav>
+<a href="/operator">Owner</a></div><a href="https://github.com/uttampandit/webhook-delivery-platform">Source on GitHub ↗</a></nav>
 {{end}}
 {{define "monitor"}}{{template "shell" "live"}}
 <header><div><div class="eyebrow">Live snapshot</div><h1>Infrastructure &amp; CI</h1><p>Five public workflows compared with three incident feeds.</p><p>Scheduled every 30 minutes. All times in UTC.</p></div>
