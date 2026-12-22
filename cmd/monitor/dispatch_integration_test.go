@@ -82,6 +82,12 @@ func TestAlertDelivery(t *testing.T) {
 			t.Fatal(r)
 		}
 	}
+	var public dashboard
+	must(public.refresh(ctx, pool))
+	page := public.data.Load()
+	if len(page.Workflows) != 5 || len(page.Providers) != 3 || len(page.Findings) != 1 || page.Findings[0].Result != "relevant" {
+		t.Fatal(page)
+	}
 	// No dispatcher state survives between evaluation and the next invocation.
 	pending, err := store.PendingAlerts(ctx, pool, tenant)
 	must(err)

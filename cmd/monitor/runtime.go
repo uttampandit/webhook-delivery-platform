@@ -142,7 +142,12 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := pool.Exec(ctx, "INSERT INTO tenants(id,name) VALUES($1,'CI monitor') ON CONFLICT DO NOTHING", config.TenantID); err != nil {
 		return err
 	}
+	var dashboard dashboard
+	if err := dashboard.refresh(ctx, pool); err != nil {
+		return err
+	}
 	mux := http.NewServeMux()
+	mux.Handle("GET /{$}", &dashboard)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	gate := make(chan struct{}, 1)
 	mux.Handle("POST /collect", trigger{"https://" + host + "/collect", keys, time.Now, func(c context.Context, slot time.Time) error {
@@ -152,7 +157,10 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 		default:
 			return store.ErrRoundBusy
 		}
-		return store.Collect(c, pool, config.TenantID, slot)
+		if err := store.Collect(c, pool, config.TenantID, slot); err != nil {
+			return err
+		}
+		return dashboard.refresh(c, pool)
 	}})
 	srv := http.Server{Addr: ":" + os.Getenv("PORT"), Handler: mux, ReadTimeout: 10 * time.Second, WriteTimeout: 225 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
 	done := make(chan error, 1)
