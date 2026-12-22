@@ -207,6 +207,11 @@ func (repository *EventRepository) AcceptEvent(ctx context.Context, tenantID, ke
 		eventUUID, tenantUUID, key, request.rawBody, request.requestHash[:], request.eventType, wireBody, createdAt,
 	).Scan(&insertedID)
 	if err == nil {
+		if request.eventType == AlertType || strings.HasPrefix(key, "monitor:") {
+			if err := authorizeAlert(ctx, tx, tenantID, key, request.rawBody); err != nil {
+				return AcceptedEvent{}, err
+			}
+		}
 		eventID = insertedID
 		destinations, err := loadDestinationSnapshots(ctx, tx, tenantUUID, request.destinationIDs)
 		if err != nil {

@@ -116,3 +116,11 @@ From the same database subshell, run `go run ./cmd/monitor status-sync`. It chec
 Each provider has its own last complete scan, retry time and gap. A failed fetch leaves that checkpoint untouched and delays its next request for at least 30 minutes or longer if throttled. An interrupted fetch reservation expires after 90 seconds. A nonzero exit can include successful results from other providers. A missing open incident remains open and can leave a gap until it is observable again. Links use the known provider domain and validated ID. Response URLs are ignored.
 
 The client uses an identifying User-Agent and the JSON APIs only. Cloudflare explicitly documents automated API access. No specific numeric polling allowance was confirmed for Docker. Use the [deployment plan](deployment-plan.md) as a proposed cadence, review provider rules before unattended activation and stop on access restrictions. There is no automatic schedule in this release.
+
+## Local incident inbox
+
+After migration 008, a saved investigation of a relevant first-party failure can create a notification intent in the same commit. Only failures first imported after a complete baseline, updated since that baseline and within 45 minutes qualify. The initial import and external projects stay silent. This is evidence of overlap, never proof of cause.
+
+With the local stack running and the same database environment as above, run `go run ./cmd/monitor dispatch` with the local API_TOKEN and API_HOST_PORT (default 8080). It submits at most ten pending requests to authenticated loopback ingest. Retry the command after interruption. The monitor: key prefix and monitor.finding type are reserved. An accepted event linked by tenant, key and exact bytes takes the request out of the queue even if its response is lost.
+
+Run `go run ./cmd/monitor inbox` to see the latest 50 intents with finding revision, event, operation, attempt count and receipt time. Use the event ID in the delivery console for attempts and replay. A receipt records a local database write. It cannot establish human acknowledgment. Notification checks the signed operation and exact persisted body. A single inbox row survives retries and replay. A newer revision, successful recovery or stale data blocks a new receipt. A delayed warning can therefore be skipped. No external message is sent.

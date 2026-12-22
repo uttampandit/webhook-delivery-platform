@@ -42,8 +42,8 @@ func run() int {
 			fmt.Fprintln(os.Stderr, "Expected a configured repository, positive run ID and attempt number.")
 			return 2
 		}
-	} else if !(len(args) == 1 && (args[0] == "status-sync" || args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
-		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | status-sync | timeline [github|docker|cloudflare] INCIDENT_ID | ci-sync | ci-history | explain OWNER/REPO RUN_ID ATTEMPT")
+	} else if !(len(args) == 1 && (args[0] == "dispatch" || args[0] == "inbox" || args[0] == "status-sync" || args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
+		fmt.Fprintln(os.Stderr, "Usage: monitor inbox | dispatch | check | sync | status-sync | timeline [github|docker|cloudflare] INCIDENT_ID | ci-sync | ci-history | explain OWNER/REPO RUN_ID ATTEMPT")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -78,6 +78,26 @@ func run() int {
 		return databaseError(err)
 	}
 	defer pool.Close()
+	if args[0] == "dispatch" || args[0] == "inbox" {
+		if args[0] == "dispatch" {
+			pending, e := store.PendingAlerts(ctx, pool, config.TenantID)
+			if e != nil {
+				return databaseError(e)
+			}
+			if dispatch(ctx, pending) != nil {
+				fmt.Fprintln(os.Stderr, "Alert delivery to local ingest incomplete. Check inbox and retry.")
+				return 1
+			}
+		}
+		data, e := store.Inbox(ctx, pool, config.TenantID)
+		if e != nil {
+			return databaseError(e)
+		}
+		if enc.Encode(data) != nil {
+			return 1
+		}
+		return 0
+	}
 	if args[0] == "explain" {
 		report, err := store.NewEventRepository(pool).Investigate(ctx, config.TenantID, key, true)
 		if err != nil {

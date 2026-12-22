@@ -127,6 +127,10 @@ func saveCI(ctx context.Context, conn *pgx.Conn, tenant string, scan monitor.Sca
 	w := scan.Source
 	out := CIReport{Repository: w.Repository, Attempts: len(scan.Attempts), Gap: scan.Gap}
 	err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		var baseline *time.Time
+		if err := tx.QueryRow(ctx, `SELECT max(last_complete_at) FROM ci_sources WHERE tenant_id=$1 AND repository_id=$2 AND workflow_id=$3 AND branch=$4 AND gap IS NULL`, tenant, w.RepoID, w.WorkflowID, w.Branch).Scan(&baseline); err != nil {
+			return err
+		}
 		err := tx.QueryRow(ctx, `INSERT INTO ci_sources AS s
  (tenant_id,repository_id,workflow_id,branch,repository,workflow_file,observed_at,last_complete_at,checkpoint,gap)
  VALUES($1,$2,$3,$4,$5,$6,now(),CASE WHEN $7::text='' THEN now() END,
@@ -147,12 +151,12 @@ func saveCI(ctx context.Context, conn *pgx.Conn, tenant string, scan monitor.Sca
 		}
 		for _, a := range scan.Attempts {
 			tag, err := tx.Exec(ctx, `INSERT INTO ci_attempts AS a
- (tenant_id,repository_id,workflow_id,branch,run_id,attempt,outcome,started_at,updated_at,observed_at,complete,link,jobs)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),$10,$11,$12)
+ (tenant_id,repository_id,workflow_id,branch,run_id,attempt,outcome,started_at,updated_at,observed_at,complete,link,jobs,alert_candidate)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),$10,$11,$12,$13)
  ON CONFLICT(tenant_id,repository_id,workflow_id,branch,run_id,attempt) DO UPDATE SET
  outcome=excluded.outcome,started_at=excluded.started_at,updated_at=excluded.updated_at,
  observed_at=now(),complete=excluded.complete,jobs=excluded.jobs
- WHERE excluded.updated_at>=a.updated_at AND (NOT a.complete OR excluded.complete)`, tenant, w.RepoID, w.WorkflowID, w.Branch, a.RunID, a.Number, a.Outcome, a.Started, a.Updated, a.Complete, a.Link, a.Jobs)
+ WHERE excluded.updated_at>=a.updated_at AND (NOT a.complete OR excluded.complete)`, tenant, w.RepoID, w.WorkflowID, w.Branch, a.RunID, a.Number, a.Outcome, a.Started, a.Updated, a.Complete, a.Link, a.Jobs, baseline != nil && scan.Gap == "" && a.Updated.After(*baseline))
 			if err != nil {
 				return err
 			}

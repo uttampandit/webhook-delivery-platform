@@ -47,6 +47,26 @@ func (h *Handler) Webhook() http.Handler {
 			http.Error(w, "unauthorized", 401)
 			return
 		}
+		var kind struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(raw, &kind) == nil && kind.Type == store.AlertType {
+			inbox, ok := h.repo.(interface {
+				ReceiveAlert(context.Context, string, []byte) error
+			})
+			if !ok {
+				writeError(w, store.ErrDemoUnsupported)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), h.timeout)
+			defer cancel()
+			if err := inbox.ReceiveAlert(ctx, operation, raw); err != nil {
+				writeError(w, err)
+				return
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		envelope, err := store.ValidateDemoEnvelope(raw)
 		if err != nil {
 			writeError(w, err)

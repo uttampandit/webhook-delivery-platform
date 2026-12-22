@@ -73,7 +73,8 @@ func TestInitialSchemaAndConstraints(t *testing.T) {
 	}
 
 	var unchanged bool
-	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=7
+	if err := database.Pool.QueryRow(ctx, `SELECT count(*)=8
+        AND count(*) FILTER (WHERE version=8 AND name='008_monitor_alerts.sql' AND length(sha256)=64)=1
         AND count(*) FILTER (WHERE version=7 AND name='007_monitor_poll.sql' AND length(sha256)=64)=1
         AND count(*) FILTER (WHERE version=6 AND name='006_ci_findings.sql' AND length(sha256)=64)=1
         AND count(*) FILTER (WHERE version=5 AND name='005_ci_history.sql' AND length(sha256)=64)=1

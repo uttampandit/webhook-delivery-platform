@@ -98,8 +98,12 @@ func (repo *EventRepository) Investigate(ctx context.Context, tenant string, k R
 			_, err = tx.Exec(ctx, `UPDATE ci_findings SET last_evaluated_at=now() WHERE tenant_id=$1 AND repository_id=$2
  AND workflow_id=$3 AND branch=$4 AND run_id=$5 AND attempt=$6 AND revision=$7`, append(args, revision)...)
 		} else {
+			revision++
 			_, err = tx.Exec(ctx, `INSERT INTO ci_findings(tenant_id,repository_id,workflow_id,branch,run_id,attempt,revision,report)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, append(args, revision+1, r)...)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, append(args, revision, r)...)
+		}
+		if err == nil {
+			return queueAlert(ctx, tx, tenant, w, r, revision)
 		}
 		return err
 	})

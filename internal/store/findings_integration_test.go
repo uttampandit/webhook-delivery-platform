@@ -54,7 +54,17 @@ func TestFindingRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	evaluate("relevant")
+	if q, e := PendingAlerts(ctx, pool, tenant); e != nil || len(q) != 0 {
+		t.Fatal("history alert", e)
+	}
+	claimExec(t, ctx, pool, "UPDATE ci_attempts SET alert_candidate=true")
+	if _, e := r.Investigate(ctx, tenant, RunKey{monitor.Sources()[1].Repository, 1, 1}, true); e != nil {
+		t.Fatal(e)
+	}
 	evaluate("relevant")
+	if q, e := PendingAlerts(ctx, pool, tenant); e != nil || len(q) != 1 {
+		t.Fatal("first-party only", len(q), e)
+	}
 	f.Updated = f.Updated.Add(time.Minute)
 	i.Updated = f.Updated
 	i.Resolved = &start
@@ -70,8 +80,11 @@ func TestFindingRevisions(t *testing.T) {
 		t.Fatal(err)
 	}
 	evaluate("no match")
+	if q, e := PendingAlerts(ctx, pool, tenant); e != nil || len(q) != 0 {
+		t.Fatal("obsolete alert", e)
+	}
 	var n int
-	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ci_findings").Scan(&n); err != nil || n != 4 {
+	if err = pool.QueryRow(ctx, "SELECT count(*) FROM ci_findings").Scan(&n); err != nil || n != 5 {
 		t.Fatal(n, err)
 	}
 	if _, err = r.Investigate(ctx, "00000000-0000-4000-8000-000000000099", key, false); !errors.Is(err, pgx.ErrNoRows) {
