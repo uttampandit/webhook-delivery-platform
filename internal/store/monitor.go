@@ -13,6 +13,7 @@ import (
 )
 
 type SyncReport struct {
+	RetryAt      *time.Time `json:"retry_at,omitempty"`
 	Origin       string     `json:"origin"`
 	FeedAt       time.Time  `json:"feed_at"`
 	ObservedAt   time.Time  `json:"observed_at"`
@@ -39,7 +40,7 @@ func OpenGitHubIncidents(ctx context.Context, pool *pgxpool.Pool, tenant string)
 const upsertIncident = `
  INSERT INTO monitor_incidents(tenant_id,provider,incident_id,title,state,source_state,components,
  published_at,started_at,resolved_at,modified_at,first_seen_at,origin)
- VALUES($1,'github',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+ VALUES($1,$13,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
  ON CONFLICT (tenant_id,provider,incident_id) DO UPDATE SET
  title=excluded.title,state=excluded.state,source_state=excluded.source_state,
  components=excluded.components,started_at=excluded.started_at,resolved_at=excluded.resolved_at,
@@ -48,25 +49,33 @@ const upsertIncident = `
 
 const addUpdate = `
  INSERT INTO monitor_updates(tenant_id,provider,incident_id,update_id,published_at,first_seen_at,origin)
- VALUES($1,'github',$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`
+ VALUES($1,$7,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING`
 
 const addRevision = `
  INSERT INTO monitor_update_revisions(tenant_id,provider,incident_id,update_id,
  modified_at,digest,observed_at,state,source_state,summary)
- VALUES($1,'github',$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`
+ VALUES($1,$10,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`
 
 // SyncGitHub serializes only the database phase per tenant and provider.
 // Source progress and revision rows commit together, including on first use.
 func SyncGitHub(ctx context.Context, pool *pgxpool.Pool, tenant string, feed monitor.Feed) (SyncReport, error) {
+	return syncProvider(ctx, pool, tenant, monitor.GitHub, feed)
+}
+
+func syncProvider(ctx context.Context, pool *pgxpool.Pool, tenant string, p monitor.Provider, feed monitor.Feed) (SyncReport, error) {
 	var out SyncReport
+	if p.Capacity() == 0 {
+		return out, errors.New("unsupported status provider")
+	}
+	out.RetryAt = feed.RetryAt
 	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO monitor_sources(tenant_id,provider) VALUES ($1,'github') ON CONFLICT DO NOTHING`, tenant); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO monitor_sources(tenant_id,provider) VALUES ($1,$2) ON CONFLICT DO NOTHING`, tenant, p); err != nil {
 			return err
 		}
 		var previous *time.Time
 		var anchors []string
 		err := tx.QueryRow(ctx, `SELECT last_feed_at,checkpoint_ids FROM monitor_sources
-    WHERE tenant_id=$1 AND provider='github' FOR UPDATE`, tenant).Scan(&previous, &anchors)
+    WHERE tenant_id=$1 AND provider=$2 FOR UPDATE`, tenant, p).Scan(&previous, &anchors)
 		if err != nil {
 			return err
 		}
@@ -82,7 +91,7 @@ func SyncGitHub(ctx context.Context, pool *pgxpool.Pool, tenant string, feed mon
 			return err
 		}
 		out.IncidentIDs = feed.PageIDs
-		if lostCoverage(anchors, feed.PageIDs) {
+		if lostCoverage(anchors, feed.PageIDs, p.Capacity()) {
 			out.Gap = "missing_incidents"
 		}
 
@@ -103,12 +112,12 @@ func SyncGitHub(ctx context.Context, pool *pgxpool.Pool, tenant string, feed mon
 				components = append(components, component.ID)
 			}
 			batch.Queue(upsertIncident, tenant, i.ID, i.Name, monitor.State(i.Status), i.Status, components,
-				i.Created, i.Started, i.Resolved, i.Updated, out.ObservedAt, out.Origin)
+				i.Created, i.Started, i.Resolved, i.Updated, out.ObservedAt, out.Origin, p)
 			for _, u := range i.Updates {
-				batch.Queue(addUpdate, tenant, i.ID, u.ID, u.Created, out.ObservedAt, out.Origin).Exec(countRows(&out.NewUpdates))
-				batch.Queue(addRevision, tenant, i.ID, u.ID, u.Updated, u.Digest[:], out.ObservedAt, monitor.State(u.Status), u.Status, u.Body).Exec(countRows(&out.NewRevisions))
+				batch.Queue(addUpdate, tenant, i.ID, u.ID, u.Created, out.ObservedAt, out.Origin, p).Exec(countRows(&out.NewUpdates))
+				batch.Queue(addRevision, tenant, i.ID, u.ID, u.Updated, u.Digest[:], out.ObservedAt, monitor.State(u.Status), u.Status, u.Body, p).Exec(countRows(&out.NewRevisions))
 			}
-			batch.Queue(`SELECT count(*) FROM monitor_updates WHERE tenant_id=$1 AND provider='github' AND incident_id=$2`, tenant, i.ID).QueryRow(func(row pgx.Row) error {
+			batch.Queue(`SELECT count(*) FROM monitor_updates WHERE tenant_id=$1 AND provider=$3 AND incident_id=$2`, tenant, i.ID, p).QueryRow(func(row pgx.Row) error {
 				var n int
 				if err := row.Scan(&n); err != nil {
 					return err
@@ -125,8 +134,8 @@ func SyncGitHub(ctx context.Context, pool *pgxpool.Pool, tenant string, feed mon
 			}
 		}
 		var missing bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM monitor_incidents WHERE tenant_id=$1 AND provider='github'
-    AND state NOT IN ('resolved','postmortem') AND incident_id <> ALL($2::text[]))`, tenant, included).Scan(&missing); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM monitor_incidents WHERE tenant_id=$1 AND provider=$3
+    AND state NOT IN ('resolved','postmortem') AND incident_id <> ALL($2::text[]))`, tenant, included, p).Scan(&missing); err != nil {
 			return err
 		}
 		if missing {
@@ -136,9 +145,9 @@ func SyncGitHub(ctx context.Context, pool *pgxpool.Pool, tenant string, feed mon
     last_complete_at=CASE WHEN $4::text='' THEN clock_timestamp() ELSE last_complete_at END,
     checkpoint_ids=CASE WHEN $4='' THEN $5 ELSE checkpoint_ids END,
     first_gap_at=CASE WHEN $4<>'' THEN coalesce(first_gap_at,$3) ELSE first_gap_at END,
-    gap_reason=nullif($4,'')
-    WHERE tenant_id=$1 AND provider='github' RETURNING last_complete_at,first_gap_at`,
-			tenant, feed.Updated, out.ObservedAt, out.Gap, feed.PageIDs).Scan(&out.LastComplete, &out.FirstGap)
+    gap_reason=nullif($4,''),last_attempt_at=$3,poll_error=NULL,retry_at=$7
+    WHERE tenant_id=$1 AND provider=$6 RETURNING last_complete_at,first_gap_at`,
+			tenant, feed.Updated, out.ObservedAt, out.Gap, feed.PageIDs, p, feed.RetryAt).Scan(&out.LastComplete, &out.FirstGap)
 	})
 	if err != nil {
 		return SyncReport{}, err
@@ -146,9 +155,9 @@ func SyncGitHub(ctx context.Context, pool *pgxpool.Pool, tenant string, feed mon
 	return out, nil
 }
 
-// GitHub's recent feed holds 50 incidents. Normal rollover can displace
+// At the provider page limit, normal rollover can displace
 // older records. A shorter page losing IDs or a total loss of overlap is a gap.
-func lostCoverage(before, after []string) bool {
+func lostCoverage(before, after []string, capacity int) bool {
 	if len(before) == 0 {
 		return false
 	}
@@ -162,19 +171,23 @@ func lostCoverage(before, after []string) bool {
 			matches++
 		}
 	}
-	return matches == 0 || (len(after) < 50 && matches < len(before))
+	return matches == 0 || (len(after) < capacity && matches < len(before))
 }
 
 // GitHubTimeline reads one statement snapshot, including every retained
 // correction. Present provider time first even when a revision arrived late.
 func GitHubTimeline(ctx context.Context, pool *pgxpool.Pool, tenant, id string) (json.RawMessage, error) {
+	return ProviderTimeline(ctx, pool, tenant, monitor.GitHub, id)
+}
+
+func ProviderTimeline(ctx context.Context, pool *pgxpool.Pool, tenant string, p monitor.Provider, id string) (json.RawMessage, error) {
 	var data json.RawMessage
 	err := pool.QueryRow(ctx, `
  SELECT jsonb_build_object(
- 'incident_id',i.incident_id,'title',i.title,'state',i.state,'source_state',i.source_state,
+ 'provider',i.provider,'incident_id',i.incident_id,'title',i.title,'state',i.state,'source_state',i.source_state,
  'components',i.components,'published_at',i.published_at,'started_at',i.started_at,
  'resolved_at',i.resolved_at,'modified_at',i.modified_at,'first_seen_at',i.first_seen_at,'origin',i.origin,
- 'last_complete_at',s.last_complete_at,'first_gap_at',s.first_gap_at,'gap',s.gap_reason,
+ 'last_complete_at',s.last_complete_at,'first_gap_at',s.first_gap_at,'gap',coalesce(s.poll_error,s.gap_reason),
  'updates',COALESCE((
   SELECT jsonb_agg(jsonb_build_object(
    'update_id',u.update_id,'published_at',u.published_at,'first_seen_at',u.first_seen_at,'origin',u.origin,
@@ -187,6 +200,6 @@ func GitHubTimeline(ctx context.Context, pool *pgxpool.Pool, tenant, id string) 
   FROM monitor_updates u WHERE (u.tenant_id,u.provider,u.incident_id)=(i.tenant_id,i.provider,i.incident_id)
  ),'[]'::jsonb))
  FROM monitor_incidents i JOIN monitor_sources s USING(tenant_id,provider)
- WHERE i.tenant_id=$1 AND i.provider='github' AND i.incident_id=$2`, tenant, id).Scan(&data)
+ WHERE i.tenant_id=$1 AND i.provider=$3 AND i.incident_id=$2`, tenant, id, p).Scan(&data)
 	return data, err
 }

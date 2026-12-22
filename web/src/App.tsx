@@ -97,7 +97,7 @@ export default function App() {
       </header>
 
       <p className="intro">
-        {ci ? "Compare workflow attempts with GitHub Status reports." : "Inspect delivery activity from your local webhook platform."}
+        {ci ? "Compare workflow attempts with provider status reports." : "Inspect delivery activity from your local webhook platform."}
       </p>
 
       {sessionSnapshot.authenticated ? (

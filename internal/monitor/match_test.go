@@ -65,13 +65,13 @@ func TestMatchMatrix(t *testing.T) {
 	}
 }
 
-// Docker is a hypothetical fixture, not an enabled live source.
+// This interval and component assignment are hypothetical.
 func TestHypotheticalRegistry(t *testing.T) {
 	w := Sources()[4]
 	for job, want := range map[string]string{"docker hub": "relevant", "ghcr": "unrelated", "gitlab": "unrelated", "quay": "unrelated"} {
 		start := time.Now()
 		end := start.Add(time.Minute)
-		e, ok := overlap(Window{Dependency: dependency(w, job, "other"), Timing: "step", Start: start, End: end}, Impact{Provider: "docker", Components: []string{"registry"}, Started: &start, Resolved: &end}, end)
+		e, ok := overlap(Window{Dependency: dependency(w, job, "registry tests"), Timing: "step", Start: start, End: end}, Impact{Provider: "docker", Components: []string{DockerRegistry}, Started: &start, Resolved: &end}, end)
 		if !ok || e.Assessment != want {
 			t.Fatal(job, e)
 		}

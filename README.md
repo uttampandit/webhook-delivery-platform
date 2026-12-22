@@ -6,7 +6,7 @@ What happens if a webhook receiver commits an order and the worker crashes befor
 
 [Run locally](#run-locally) · [Design decisions](docs/interview.md) · [Crash tests](tests/crash/crash_test.go) · [Benchmark results](docs/benchmark.md#batch-claim-profile) · [Limitations](docs/limitations.md)
 
-The [CI investigation view](docs/monitoring.md#investigate-in-the-dashboard) compares saved GitHub Actions attempts with GitHub Status incidents. It shows the failed step, overlapping interval, evidence quality and any later rerun. [Walk through a synthetic checkout failure](docs/interview.md#investigate-a-failed-checkout).
+The [CI investigation view](docs/monitoring.md#investigate-in-the-dashboard) compares saved GitHub Actions attempts with GitHub, Docker and Cloudflare status reports. It shows the failed step, overlapping interval, evidence quality and any later rerun. [Walk through a synthetic checkout failure](docs/interview.md#investigate-a-failed-checkout).
 
 ## Watch the outage demo
 
@@ -162,7 +162,7 @@ The recording helper writes the unedited command and output transcript beneath `
 
 Run `go run ./cmd/monitor check` to read GitHub Status and recent public runs for Verify, Prometheus, Moby, Cilium and Helm. This optional host command prints a one-time summary without credentials or a database. [Source selection, sample results and limits](docs/monitoring.md).
 
-With a migrated and seeded PostgreSQL database, [save GitHub Status history](docs/monitoring.md#save-github-status-history) using `go run ./cmd/monitor sync`. Inspect a saved incident offline with `go run ./cmd/monitor timeline INCIDENT_ID`. Imports run on demand and retain corrections without sending alerts.
+With a migrated and seeded PostgreSQL database, [save GitHub Status history](docs/monitoring.md#save-github-status-history) using `go run ./cmd/monitor sync`. Inspect a saved incident offline with `go run ./cmd/monitor timeline INCIDENT_ID`. Use [status-sync](docs/monitoring.md#import-all-three-status-feeds) for all three providers. Imports run on demand and retain corrections without sending alerts. The [half-hour cloud deployment](docs/deployment-plan.md) is planned.
 
 Use [CI history](docs/monitoring.md#save-github-actions-history) to inspect failures across all five workflows. Run `go run ./cmd/monitor ci-sync` to collect attempts, then `go run ./cmd/monitor ci-history` to inspect saved results and failed steps offline.
 

@@ -12,6 +12,7 @@ const page = {
   ],
   CI: { LastComplete: time, Gap: "partial_page" },
   Status: { LastComplete: time, Gap: "" },
+  Providers: [{ Provider: "docker", State: "partial", Gap: "fetch_failed", LastComplete: time }],
   CIState: "partial",
   StatusState: "stale",
   Items: [{ RunID: 44, Attempt: 1, Updated: time, Complete: true, Outcome: "failure" }],
@@ -24,7 +25,7 @@ const attempt = {
   LatestAttempt: 2,
   LatestOutcome: "success",
   OtherRepositories: 1,
-  Rules: "ci-overlap-v1",
+  Rules: "ci-overlap-v2",
   Assessment: "insufficient data",
   Reason: "Check coverage.",
   Link: "javascript:alert(1)",
@@ -41,6 +42,7 @@ const attempt = {
         End: time,
       },
       Incident: {
+        Provider: "docker",
         Title: "<script>alert(1)</script>",
         ID: "abc",
         Link: "https://invalid.example",
@@ -74,6 +76,7 @@ it("recovers, renders untrusted text safely, and changes source by keyboard", as
   await user.click(await screen.findByRole("button", { name: "Retry" }));
   expect(await screen.findByText("<script>alert(1)</script>")).toBeTruthy();
   expect(container.querySelector("script,a")).toBeNull();
+  expect(screen.getByText("Docker · partial")).toBeTruthy();
   expect(screen.getByText("Workflow · partial")).toBeTruthy();
   expect(screen.getByText("GitHub Status · stale")).toBeTruthy();
   expect(screen.getByText(/Later attempt 2/)).toBeTruthy();
@@ -98,4 +101,27 @@ it("cancels an outstanding request when leaving the view", async () => {
   await waitFor(() => expect(signal).toBeDefined());
   unmount();
   expect(signal?.aborted).toBe(true);
+});
+
+it("keeps equal provider IDs separate and only links to the matching status host", async () => {
+  session.login("fixture");
+  const evidence = ["docker", "cloudflare", "github"].map((Provider) => ({
+    ...attempt.Evidence[0],
+    Incident: {
+      ...attempt.Evidence[0].Incident,
+      Provider,
+      Title: Provider,
+      Link: `https://www.${Provider === "github" ? "docker" : Provider}status.com/incidents/abc`,
+    },
+  }));
+  vi.stubGlobal("fetch", vi.fn(async (path: string) =>
+    Response.json(path.includes("investigation") ? { ...attempt, Evidence: evidence } : page),
+  ));
+  const { unmount } = render(<Investigations />);
+  const links = await screen.findAllByRole("link", { name: /View incident/ });
+  expect(links.map((link) => link.getAttribute("href"))).toEqual([
+    "https://www.dockerstatus.com/incidents/abc",
+    "https://www.cloudflarestatus.com/incidents/abc",
+  ]);
+  unmount();
 });

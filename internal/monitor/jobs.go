@@ -37,8 +37,10 @@ func label(name string) string {
 		return "test"
 	case "build", "run make build":
 		return "build"
-	case "checkout", "checkout code", "checkout repository":
+	case "checkout source code", "checkout", "checkout code", "checkout repository":
 		return "checkout"
+	case "run end-to-end tests":
+		return "registry tests"
 	case "ghcr", "docker hub", "quay", "gitlab":
 		return strings.ToLower(name)
 	}

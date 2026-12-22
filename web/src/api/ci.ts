@@ -10,6 +10,7 @@ export type Attempt = {
 export type Page = {
   Sources: Source[];
   Items: Attempt[];
+  Providers: (Health & { Provider: string; State: string })[];
   CI: Health;
   Status: Health;
   CIState: string;
@@ -26,6 +27,7 @@ type Interval = {
   End: string;
 };
 type Impact = {
+  Provider: string;
   ID: string;
   Title: string;
   Link: string;
@@ -96,6 +98,8 @@ export function isPage(v: unknown): v is Page {
     v.Sources.every((s) => record(s) && text(s.Repository) && text(s.File) && text(s.Branch)) &&
     health(v.CI) &&
     health(v.Status) &&
+    Array.isArray(v.Providers) &&
+    v.Providers.every((p) => record(p) && text(p.Provider) && text(p.State) && health(p)) &&
     text(v.CIState) &&
     text(v.StatusState) &&
     text(v.Next)
@@ -127,6 +131,7 @@ export function isReport(v: unknown): v is Report {
         text(e.Reason) &&
         typeof e.Seconds === "number" &&
         record(e.Incident) &&
+        text(e.Incident.Provider) &&
         text(e.Incident.Title) &&
         text(e.Incident.ID) &&
         text(e.Incident.Link) &&

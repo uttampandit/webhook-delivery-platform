@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const Rules = "ci-overlap-v1"
+const Rules = "ci-overlap-v2"
 const GitOperations = "8l4ygp009s5s"
 const Packages = "st3j38cctv9l"
 
@@ -54,6 +54,7 @@ type Evidence struct {
 	Assessment, Reason               string
 }
 type Report struct {
+	Providers                                          map[Provider]string
 	Rules, Repository, Branch, Workflow, Outcome, Link string
 	RunID                                              int64
 	Attempt                                            int
@@ -76,6 +77,9 @@ func dependency(w Source, job, step string) string {
 	}
 	switch w.File {
 	case "e2e-registries.yml":
+		if step != "registry tests" {
+			return ""
+		}
 		switch job {
 		case "ghcr":
 			return "GitHub Packages"
@@ -155,13 +159,22 @@ func overlap(v Window, i Impact, observed time.Time) (Evidence, bool) {
 	e.Retrospective = i.Published.After(v.End)
 	e.Assessment = "possible"
 	switch {
+	case i.Provider == string(Cloudflare):
+		e.Assessment = "context"
+		e.Reason = "No Cloudflare dependency is configured for this workflow."
+	case i.Provider == string(Docker) && v.Dependency != "Docker Hub":
+		e.Assessment = "unrelated"
+		e.Reason = "This step has no explicit Docker Hub dependency."
+	case v.Dependency == "Docker Hub" && i.Provider != string(Docker):
+		e.Assessment = "unrelated"
+		e.Reason = "This registry step targets Docker Hub."
 	case v.Dependency == "":
 		e.Reason = "The step does not identify a specific dependency."
 	case v.Dependency == "test":
 		e.Assessment = "unrelated"
 		e.Reason = "A test failure alone does not identify an infrastructure dependency."
 	default:
-		component := map[string]string{"GitHub Git Operations": "github/" + GitOperations, "GitHub Packages": "github/" + Packages, "Docker Hub": "docker/registry"}[v.Dependency]
+		component := map[string]string{"GitHub Git Operations": "github/" + GitOperations, "GitHub Packages": "github/" + Packages, "Docker Hub": "docker/" + DockerRegistry}[v.Dependency]
 		switch {
 		case component == "" || !slices.ContainsFunc(i.Components, func(id string) bool { return i.Provider+"/"+id == component }) && len(i.Components) > 0:
 			e.Assessment = "unrelated"
@@ -180,29 +193,46 @@ func overlap(v Window, i Impact, observed time.Time) (Evidence, bool) {
 
 // Explain compares half-open intervals. The result describes evidence, never causation.
 func Explain(now time.Time, w Source, a Attempt, ci, status Health, incidents []Impact) Report {
+	return ExplainProviders(now, w, a, ci, map[Provider]Health{GitHub: status}, incidents)
+}
+
+func ExplainProviders(now time.Time, w Source, a Attempt, ci Health, health map[Provider]Health, incidents []Impact) Report {
+	status := health[GitHub]
 	r := Report{Rules: Rules, Repository: w.Repository, Workflow: w.File, Branch: w.Branch, RunID: a.RunID, Attempt: a.Number,
 		Outcome: a.Outcome, Link: fmt.Sprintf("https://github.com/%s/actions/runs/%d/attempts/%d", w.Repository, a.RunID, a.Number),
-		CI: ci, Status: status, CIState: ci.State(now, 30*time.Minute), StatusState: status.State(now, 10*time.Minute),
+		CI: ci, Status: status, CIState: ci.State(now, FreshFor), StatusState: status.State(now, FreshFor),
 		Windows: windows(w, a), Evidence: []Evidence{}}
 	r.Assessment = "no match"
 	r.Reason = "No matching report in the observed window. Inspect the failed step."
-	var observed time.Time
-	if status.LastComplete != nil {
-		observed = *status.LastComplete
+	r.Providers = map[Provider]string{}
+	for _, p := range []Provider{GitHub, Docker, Cloudflare} {
+		r.Providers[p] = health[p].State(now, FreshFor)
 	}
-	uncertain := !a.Complete || r.CIState != "fresh" || r.StatusState != "fresh" || len(r.Windows) == 0 || !validSource(w)
+	uncertain := !a.Complete || r.CIState != "fresh" || len(r.Windows) == 0 || !validSource(w)
 	if len(r.Windows) > 40 {
 		uncertain = true
 		r.Windows = r.Windows[:40]
 	}
 	for _, v := range r.Windows {
-		if v.End.After(observed) {
+		source := GitHub
+		if v.Dependency == "Docker Hub" {
+			source = Docker
+		}
+		if r.Providers[source] != "fresh" || health[source].LastComplete == nil || v.End.After(*health[source].LastComplete) {
 			uncertain = true
 		}
 		for _, i := range incidents {
+			h := health[Provider(i.Provider)]
+			var observed time.Time
+			if h.LastComplete != nil {
+				observed = *h.LastComplete
+			}
 			e, ok := overlap(v, i, observed)
 			if !ok {
 				continue
+			}
+			if Provider(i.Provider) != source && e.Assessment == "possible" {
+				e.Assessment = "context"
 			}
 			if !failed(a.Outcome) {
 				e.Assessment = "context"

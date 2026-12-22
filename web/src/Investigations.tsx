@@ -4,6 +4,11 @@ import type { Page, Report } from "./api/ci";
 import { useVisiblePolling } from "./api/useVisiblePolling";
 import "./ci.css";
 
+const providers = new Map([
+  ["github", "GitHub"],
+  ["docker", "Docker"],
+  ["cloudflare", "Cloudflare"],
+]);
 const verify = "uttampandit/webhook-delivery-platform";
 const when = (s: string) =>
   new Date(s).toLocaleString(undefined, {
@@ -118,6 +123,15 @@ function AttemptPage({
             </div>
           );
         })}
+        {data.Providers.map((p) => (
+          <div key={p.Provider}>
+            <strong>{providers.get(p.Provider)} · {p.State}</strong>
+            <small>
+              {p.LastComplete ? when(p.LastComplete) : "Waiting for first complete scan"}{" "}
+              {p.Gap.replaceAll("_", " ")}
+            </small>
+          </div>
+        ))}
       </div>
       {data.Items.length === 0 ? (
         <p>Waiting for workflow attempts. Run the local ci-sync command.</p>
@@ -217,7 +231,8 @@ function LoadedDetail({ repo, id, retry }: { repo: string; id: string; retry: ()
         </section>
       ))}
       {r.Evidence.map((e) => (
-        <section className="ci-evidence" key={`${e.Incident.ID}.${e.Window.JobID}.${e.Window.Step}`}>
+        <section className="ci-evidence" key={`${e.Incident.Provider}.${e.Incident.ID}.${e.Window.JobID}.${e.Window.Step}`}>
+          <small>{providers.get(e.Incident.Provider)}</small>
           <strong>{e.Incident.Title}</strong>
           <p>
             {e.Assessment} · {e.Seconds.toFixed(1)}s overlap {e.Retrospective ? " · retrospective" : ""}
@@ -240,7 +255,8 @@ function LoadedDetail({ repo, id, retry }: { repo: string; id: string; retry: ()
             </p>
           ))}
           {/^[a-zA-Z0-9_-]+$/.test(e.Incident.ID) &&
-            e.Incident.Link === `https://www.githubstatus.com/incidents/${e.Incident.ID}` && (
+            providers.has(e.Incident.Provider) &&
+            e.Incident.Link === `https://www.${e.Incident.Provider}status.com/incidents/${e.Incident.ID}` && (
               <a href={e.Incident.Link} target="_blank" rel="noreferrer">
                 View incident ↗
               </a>

@@ -85,15 +85,15 @@ go run ./cmd/monitor explain uttampandit/webhook-delivery-platform 50045198649 1
 
 Each invocation recomputes the report under a consistent PostgreSQL snapshot. A changed assessment, incident revision or later rerun creates a new finding revision. An identical evaluation refreshes its last evaluation time. No network call, rerun or alert is triggered.
 
-Rule `ci-overlap-v1` maps checkout to GitHub Git Operations and a Helm GHCR job to GitHub Packages. A Moby test failure alone is unrelated to a Git outage. Docker Hub examples in tests are hypothetical. The shipped provider is GitHub Status. An opaque step or missing component allows at most a possible overlap. Other failing repositories are counted once per repository as context.
+Rule `ci-overlap-v2` maps checkout to GitHub Git Operations and the registry test step in a Helm GHCR job to GitHub Packages. A Moby test failure alone is unrelated to a Git outage. The Helm Docker Hub registry test maps to Docker Hub Registry. Setup and checkout do not inherit the job’s registry mapping. Older attempts stored with generic labels remain ambiguous. An opaque step or missing component allows at most a possible overlap. Other failing repositories are counted once per repository as context.
 
-Compare the failed step start and end with the reported impact. A step ending at the instant an outage begins has zero overlap. Job and run fallbacks are marked. Missing impact starts use publication time. An unresolved interval ends at the last complete observation. Reports published after a failure are retrospective. The report shows at most 40 windows and 40 overlaps from up to 20 incidents with three recent updates each. Truncation, gaps, incomplete failures or old observations (over 10 minutes for Status or 30 for CI) limit the assessment to insufficient data. A no-match result covers the imported sample only. Timing cannot prove causation.
+Compare the failed step start and end with the reported impact. A step ending at the instant an outage begins has zero overlap. Job and run fallbacks are marked. Missing impact starts use publication time. An unresolved interval ends at the last complete observation. Reports published after a failure are retrospective. The report shows at most 40 windows and 40 overlaps from up to 20 incidents per provider with three recent updates each. Truncation, gaps, incomplete failures or old observations (over 45 minutes for CI or the mapped provider) limit the assessment to insufficient data. A no-match result covers the imported sample only. Timing cannot prove causation.
 
 ## Investigate in the dashboard
 
 1. Follow [the database setup](#save-github-status-history). Run both `sync` and `ci-sync` inside the same subshell.
 2. Connect to the local dashboard with the operator token. Choose **CI investigations**. Verify is selected first. Choose another workflow to compare coverage.
-3. Read the two last complete scan times. A recent workflow scan can coexist with stale incident data. Select a run and attempt, inspect the step interval and compare any relevant reports with their original links. Use **Deliveries** to return to the webhook console.
+3. Read each source’s last complete scan time. A recent workflow scan can coexist with stale incident data. Select a run and attempt, inspect the step interval and compare any relevant reports with their original links. Use **Deliveries** to return to the webhook console.
 
 The view refreshes saved data every 15 seconds while visible. It never calls GitHub or starts collection. Both GET endpoints require the operator token. The authenticated tenant determines which records are visible.
 
@@ -101,3 +101,18 @@ The view refreshes saved data every 15 seconds while visible. It never calls Git
 - `/v1/ci/investigation?repo=moby%2Fmoby&id=RUN_ID.ATTEMPT` recomputes a single report without writing to the database. Substitute numeric IDs from the list. The CLI records revisions explicitly.
 
 The view separates successful runs, absent data, partial or stale sources and failures without a matching incident. See the [synthetic example](interview.md#investigate-a-failed-checkout).
+
+
+## Import all three status feeds
+
+From the same database subshell, run `go run ./cmd/monitor status-sync`. It checks the following fixed public JSON feeds concurrently. The original `sync` command still imports only GitHub. For an offline timeline use `go run ./cmd/monitor timeline docker INCIDENT_ID`, replacing the ID with one from the Docker result. Provider names are `github`, `docker` and `cloudflare`.
+
+| Source | Recent incident window | Evidence policy |
+| --- | ---: | --- |
+| [GitHub](https://www.githubstatus.com/api) | 50 | Recheck up to five missing open IDs. |
+| [Docker](https://www.dockerstatus.com/api/v2/incidents.json) | 25 observed | A resolution update can supply an omitted end time. Missing starts use publication as an approximation. The [component list](https://www.dockerstatus.com/api/v2/components.json) identifies the registry, but an incident without component IDs cannot prove it was affected. |
+| [Cloudflare](https://www.cloudflarestatus.com/api) | 50 | Retain component IDs when supplied. Missing region information stays unknown. Show overlapping incidents as context only. |
+
+Each provider has its own last complete scan, retry time and gap. A failed fetch leaves that checkpoint untouched and delays its next request for at least 30 minutes or longer if throttled. An interrupted fetch reservation expires after 90 seconds. A nonzero exit can include successful results from other providers. A missing open incident remains open and can leave a gap until it is observable again. Links use the known provider domain and validated ID. Response URLs are ignored.
+
+The client uses an identifying User-Agent and the JSON APIs only. Cloudflare explicitly documents automated API access. No specific numeric polling allowance was confirmed for Docker. Use the [deployment plan](deployment-plan.md) as a proposed cadence, review provider rules before unattended activation and stop on access restrictions. There is no automatic schedule in this release.

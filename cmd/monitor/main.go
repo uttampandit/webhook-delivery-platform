@@ -1,4 +1,4 @@
-// Command monitor checks public data or imports GitHub Status on demand.
+// Command monitor checks public data or imports public status history on demand.
 package main
 
 import (
@@ -24,6 +24,15 @@ func main() { os.Exit(run()) }
 func run() int {
 	args := os.Args[1:]
 	var key store.RunKey
+	provider := monitor.GitHub
+	if len(args) == 3 && args[0] == "timeline" {
+		provider = monitor.Provider(args[1])
+		if provider.Capacity() == 0 {
+			fmt.Fprintln(os.Stderr, "Unknown status provider.")
+			return 2
+		}
+		args = []string{"timeline", args[2]}
+	}
 	if len(args) == 4 && args[0] == "explain" {
 		key.Repository = args[1]
 		var idErr, attemptErr error
@@ -33,8 +42,8 @@ func run() int {
 			fmt.Fprintln(os.Stderr, "Expected a configured repository, positive run ID and attempt number.")
 			return 2
 		}
-	} else if !(len(args) == 1 && (args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
-		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | timeline INCIDENT_ID | ci-sync | ci-history | explain OWNER/REPO RUN_ID ATTEMPT")
+	} else if !(len(args) == 1 && (args[0] == "status-sync" || args[0] == "check" || args[0] == "sync" || args[0] == "ci-sync" || args[0] == "ci-history") || len(args) == 2 && args[0] == "timeline" && monitor.ValidID(args[1])) {
+		fmt.Fprintln(os.Stderr, "Usage: monitor check | sync | status-sync | timeline [github|docker|cloudflare] INCIDENT_ID | ci-sync | ci-history | explain OWNER/REPO RUN_ID ATTEMPT")
 		return 2
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -105,7 +114,7 @@ func run() int {
 		return 0
 	}
 	if args[0] == "timeline" {
-		data, err := store.GitHubTimeline(ctx, pool, config.TenantID, args[1])
+		data, err := store.ProviderTimeline(ctx, pool, config.TenantID, provider, args[1])
 		if err != nil {
 			return databaseError(err)
 		}
@@ -114,21 +123,26 @@ func run() int {
 		}
 		return 0
 	}
-	open, err := store.OpenGitHubIncidents(ctx, pool, config.TenantID)
-	if err != nil {
-		return databaseError(err)
+	providers := []monitor.Provider{monitor.GitHub}
+	if args[0] == "status-sync" {
+		providers = append(providers, monitor.Docker, monitor.Cloudflare)
 	}
-	feed, err := monitor.FetchHistory(ctx, open)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "GitHub Status fetch failed. No checkpoint advanced.")
+	results := store.SyncStatus(ctx, pool, config.TenantID, providers...)
+	if args[0] == "sync" {
+		if results[0].Error != "" {
+			fmt.Fprintln(os.Stderr, "GitHub Status sync failed:", results[0].Error)
+			return 1
+		}
+		if enc.Encode(results[0].SyncReport) != nil {
+			return 1
+		}
+	} else if enc.Encode(results) != nil {
 		return 1
 	}
-	report, err := store.SyncGitHub(ctx, pool, config.TenantID, feed)
-	if err != nil {
-		return databaseError(err)
-	}
-	if enc.Encode(report) != nil || report.Gap != "" {
-		return 1
+	for _, r := range results {
+		if r.Error != "" || r.Gap != "" {
+			return 1
+		}
 	}
 	return 0
 }

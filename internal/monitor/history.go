@@ -16,14 +16,16 @@ const githubOrigin = "https://www.githubstatus.com"
 const githubPage = "kctbh9vrtdwd"
 
 var sourceID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
-var errFeed = errors.New("invalid GitHub Status response")
+var errFeed = errors.New("invalid status response")
 
 type Feed struct {
+	RetryAt   *time.Time
 	Updated   time.Time
 	Incidents []Incident
 	PageIDs   []string
 }
 type Incident struct {
+	PageID     string `json:"page_id"`
 	ID         string
 	Name       string
 	Status     string
@@ -98,40 +100,48 @@ type envelope struct {
 	Incident  Incident
 }
 
-func readPage(ctx context.Context, c *http.Client, url string) (envelope, bool, error) {
+func readPage(ctx context.Context, c *http.Client, url string, a adapter, feed *Feed) (envelope, bool, error) {
 	var r Result
 	data, stop := fetch(ctx, c, url, &r)
+	if stop {
+		retry := time.Now().UTC().Add(30 * time.Minute)
+		if r.RetryAt != nil && r.RetryAt.After(retry) {
+			retry = *r.RetryAt
+		}
+		feed.RetryAt = &retry
+	}
 	if r.Error != "" {
-		return envelope{}, stop, errors.New("GitHub Status: " + r.Error)
+		return envelope{}, stop, errors.New(r.Error)
 	}
 	var doc envelope
-	if json.Unmarshal(data, &doc) != nil || doc.Page.ID != githubPage || doc.Page.Updated.IsZero() {
+	if json.Unmarshal(data, &doc) != nil || doc.Page.ID != a.page || doc.Page.Updated.IsZero() {
 		return envelope{}, stop, errFeed
 	}
 	return doc, stop, nil
 }
 
-// FetchHistory finishes all HTTP work before the caller opens a transaction.
-func FetchHistory(ctx context.Context, open []string) (Feed, error) {
-	c := client()
-	defer c.CloseIdleConnections()
-	return history(ctx, c, githubOrigin, open)
+func history(ctx context.Context, c *http.Client, base string, open []string) (Feed, error) {
+	a := adapters[GitHub]
+	a.origin = base
+	return fetchStatus(ctx, c, GitHub, a, open)
 }
 
-func history(ctx context.Context, c *http.Client, base string, open []string) (Feed, error) {
-	doc, stop, err := readPage(ctx, c, base+"/api/v2/incidents.json")
+func fetchStatus(ctx context.Context, c *http.Client, p Provider, a adapter, open []string) (Feed, error) {
+	var feed Feed
+	base := a.origin
+	doc, stop, err := readPage(ctx, c, base+"/api/v2/incidents.json", a, &feed)
 	if err != nil {
-		return Feed{}, err
+		return feed, err
 	}
-	if doc.Incidents == nil || len(doc.Incidents) > 50 {
-		return Feed{}, errFeed
+	if doc.Incidents == nil || len(doc.Incidents) > a.capacity {
+		return feed, errFeed
 	}
-	feed := Feed{Updated: doc.Page.Updated.UTC(), Incidents: doc.Incidents, PageIDs: []string{}}
+	feed.Updated, feed.Incidents, feed.PageIDs = doc.Page.Updated.UTC(), doc.Incidents, []string{}
 	seen := map[string]bool{}
 	for n := range feed.Incidents {
 		i := &feed.Incidents[n]
-		if seen[i.ID] || !i.normalize() {
-			return Feed{}, errFeed
+		if seen[i.ID] || !p.normalize(i) {
+			return feed, errFeed
 		}
 		seen[i.ID] = true
 		feed.PageIDs = append(feed.PageIDs, i.ID)
@@ -140,16 +150,16 @@ func history(ctx context.Context, c *http.Client, base string, open []string) (F
 	// open on a failed lookup. The repository records incomplete coverage.
 	remaining := 5
 	for _, id := range open {
-		if stop || remaining == 0 {
+		if p != GitHub || stop || remaining == 0 {
 			break
 		}
 		if seen[id] || !sourceID.MatchString(id) {
 			continue
 		}
 		remaining--
-		detail, limited, e := readPage(ctx, c, base+"/api/v2/incidents/"+id+".json")
+		detail, limited, e := readPage(ctx, c, base+"/api/v2/incidents/"+id+".json", a, &feed)
 		stop = limited
-		if e == nil && detail.Incident.ID == id && detail.Incident.normalize() {
+		if e == nil && detail.Incident.ID == id && p.normalize(&detail.Incident) {
 			feed.Incidents = append(feed.Incidents, detail.Incident)
 		}
 	}
