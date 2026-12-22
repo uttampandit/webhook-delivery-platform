@@ -54,3 +54,9 @@ Make the journey visible from source to finding, outbox, event, delivery, attemp
 ## Reproducing the recorded history
 
 The [history page](https://ci-watch-uttampandit.onrender.com/history) uses the worker drill from the isolated verification run on 22 December 2026. For a new recording run make verify, start only its retained verification database in an isolated container and run `python3 scripts/export-drill.py CONTAINER MATCHING_REPORT_JSON > web/src/hosted/drill.v1.json`. Review the allowlisted fields and test all windows. The fixture uses one operation per destination per scenario. Counts of effects are final per operation. The original worker used fulfillment for these failures, while the introductory simulation uses notifications. The bundle runs without network access after loading.
+
+## Inspecting an incident
+
+Open CI Watch and expand a recent investigation. Evidence comes from the cached evaluation, with up to five intervals and five reports. Provider names and incident IDs identify the original report. Only normalized step categories and reviewed component names appear. Check the freshness badges and the original run before acting. With no findings the example is explicitly synthetic.
+
+On Delivery history, expand Explain incident and select a numbered citation. This restores the full drill and focuses the corresponding attempt. The server computes the explanation once with the same rules used locally. No hosted language model, browser token or database query is needed.

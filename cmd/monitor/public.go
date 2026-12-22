@@ -29,16 +29,19 @@ func stamp(t *time.Time) string {
 var view = template.Must(template.New("monitor").Funcs(template.FuncMap{"stamp": stamp}).Parse(layout))
 
 type sourceRow struct {
-	Name, Link, Result, Note string
-	Complete                 *time.Time
-	Partial                  bool
+	Name, Link, Result, Note, Detail string
+	Complete                         *time.Time
+	Partial                          bool
 }
 type snapshot struct {
 	Retry                          *time.Time
 	At                             *time.Time
 	Providers, Workflows, Findings []sourceRow
 }
-type dashboard struct{ data atomic.Pointer[snapshot] }
+type dashboard struct {
+	data  atomic.Pointer[snapshot]
+	rules string
+}
 
 // Only the collector and startup refresh the cache. Visitors cannot wake Neon.
 func (d *dashboard) refresh(ctx context.Context, pool *pgxpool.Pool) error {
@@ -83,9 +86,10 @@ func (d *dashboard) refresh(ctx context.Context, pool *pgxpool.Pool) error {
 			}
 			page.Workflows = append(page.Workflows, s)
 			var f sourceRow
-			err = tx.QueryRow(ctx, `SELECT run_id,attempt,report->>'Assessment',last_evaluated_at FROM ci_findings
+			var report []byte
+			err = tx.QueryRow(ctx, `SELECT run_id,attempt,report->>'Assessment',last_evaluated_at, CASE WHEN pg_column_size(report)<=1048576 THEN report END FROM ci_findings
  WHERE tenant_id=$1 AND repository_id=$2 AND workflow_id=$3 AND branch=$4 AND last_evaluated_at>now()-interval '24 hours'
- ORDER BY last_evaluated_at DESC,revision DESC LIMIT 1`, args...).Scan(&id, &attempt, &f.Result, &f.Complete)
+ ORDER BY last_evaluated_at DESC,revision DESC LIMIT 1`, args...).Scan(&id, &attempt, &f.Result, &f.Complete, &report)
 			if err == pgx.ErrNoRows {
 				continue
 			}
@@ -97,6 +101,7 @@ func (d *dashboard) refresh(ctx context.Context, pool *pgxpool.Pool) error {
 			default:
 				continue
 			}
+			f.Detail = publicEvidence(w, id, attempt, report)
 			f.Name = w.Repository
 			f.Link = runURL(w, id, attempt)
 			f.Note = fmt.Sprintf("Run %d · attempt %d", id, attempt)
@@ -154,7 +159,7 @@ func renderPublic(w http.ResponseWriter, name string, data any) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=60")
 	policy := "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-	if name == "history" {
+	if name == "history" || name == "monitor" {
 		policy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 	}
 	w.Header().Set("Content-Security-Policy", policy)

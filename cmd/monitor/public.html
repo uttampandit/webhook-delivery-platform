@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{if eq . "demo"}}Delivery playground{{else if eq . "history"}}Delivery history{{else}}CI Watch{{end}} · Webhook Delivery &amp; Replay</title>
-{{if eq . "history"}}<link rel="stylesheet" href="/history/app.css">{{end}}
+{{if ne . "demo"}}<link rel="stylesheet" href="/history/app.css">{{end}}
 <style>
 *{box-sizing:border-box}body{background:#f5f6f2;color:#142f30;font:16px/1.5 system-ui,sans-serif;margin:0}main{width:min(1040px,92%);margin:auto;padding:26px 0 60px}
 nav,header,.row,.meta{display:flex;align-items:center;justify-content:space-between;gap:16px}
@@ -14,7 +14,7 @@ p,small,footer{color:#516869;margin:0}small{font-size:13px;display:block}a{color
 .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}article,section{border:1px solid #d9e1db;border-radius:14px;background:white}article,.row{padding:18px 20px}.row+.row{border-top:1px solid #e2e7e2}.meta{margin-bottom:12px}.row>div:first-child{flex:1}.row>div:last-child{min-width:183px;text-align:right}
 em{display:inline-block;color:#8a5109;background:#fff1cf;padding:3px 10px;border-radius:20px;font:600 13px/1.5 system-ui}em.Fresh{color:#136454;background:#dcf5e9}em.Waiting{color:#496064;background:#e9eef1}strong{font-size:15px}.failure,.timed_out{color:#b0382c}.success{color:#126d56}footer{padding-top:30px;font-size:14px}
 @media(max-width:740px){header,.row{align-items:stretch;flex-direction:column;gap:10px}.row>div:last-child{text-align:left}.cards{grid-template-columns:1fr;gap:8px}article,.row{padding:14px}.meta{margin:0 0 5px}.summary{margin-top:10px}nav{font-size:14px}}
-nav{flex-wrap:wrap;gap:12px}nav .tabs,.choices{display:flex;gap:6px;flex-wrap:wrap}nav .tabs a,.choices a,.action{font-size:15px;font-weight:600;text-decoration:none;padding:9px 14px;border-radius:8px}
+details.ci{padding:14px 20px;border-top:1px solid #dde4df}summary{cursor:pointer;font-weight:600;color:#135e54}details.ci section{padding:10px}nav{flex-wrap:wrap;gap:12px}nav .tabs,.choices{display:flex;gap:6px;flex-wrap:wrap}nav .tabs a,.choices a,.action{font-size:15px;font-weight:600;text-decoration:none;padding:9px 14px;border-radius:8px}
 nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;color:white}
 .choices a{background:#e2ebe6}.choices{margin-bottom:20px}a:focus-visible{outline:3px solid #a95614;outline-offset:3px}
 .choices a:hover,.action:hover,nav .tabs a:hover{background:#236658;color:white}
@@ -43,7 +43,11 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 {{if .Retry}}<article><b>GitHub API limit</b><p>At the last scan, requests were deferred until {{stamp .Retry}}. Collection resumes on the next scheduled run after that time.</p></article>{{end}}
 <section>{{range .Workflows}}<div class="row"><div><a href="{{.Link}}"><b>{{.Name}} ↗</b></a><small>{{.Note}}</small></div><strong class="{{.Result}}">{{.Result}}</strong><div><em class="{{call $.State .}}">{{call $.State .}}</em><small>{{stamp .Complete}}</small></div></div>{{end}}</section>
 <h2>Failure investigations · last 24 hours</h2>
-<section>{{range .Findings}}<div class="row"><div><a href="{{.Link}}">{{.Name}} ↗</a><small>{{.Note}}</small></div><strong>{{.Result}}</strong><div>{{stamp .Complete}}</div></div>{{else}}<article>No recent investigations in this snapshot.</article>{{end}}</section>
+<section>{{range .Findings}}<div class="row"><div><a href="{{.Link}}">{{.Name}} ↗</a><small>{{.Note}}</small></div><strong>{{.Result}}</strong><div>{{stamp .Complete}}</div></div>
+{{if .Detail}}<details class="ci"><summary>Inspect evidence for {{.Name}}</summary><p>Up to five failed intervals and five overlapping reports, as evaluated at the time above. Check current source coverage before relying on the assessment.</p><div data-report="{{.Detail}}" data-repo="{{.Name}}"></div></details>{{end}}
+{{else}}<article>No recent investigations in this snapshot.</article>
+<details class="ci"><summary>Example investigation · Synthetic</summary><p>Checkout failed at 10:02 UTC. A Git operations incident ran from 10:01 to 10:04. A rerun at 10:08 passed. Check the logs before assigning a cause.</p></details>{{end}}</section>
+<script type="module" src="/history/app.js"></script>
 <footer>Source times show the last complete scan. Partial means coverage has gaps. Stale means over 45 minutes old. Open counts reflect saved reports. Each investigation shows the latest assessment per workflow at collection time. An overlap cannot establish the cause of a failure.</footer>
 </main></html>
 {{end}}
@@ -87,7 +91,7 @@ nav .tabs a[aria-current],.choices a[aria-current],.action{background:#133d3b;co
 <header><div><small>Recorded drill · Isolated PostgreSQL</small>
 <h1>Delivery history</h1>
 <p>Inspect actual worker attempts for synthetic orders. Times start on a substitute date and identifiers are aliases. Each drill ends after recovery.</p></div></header>
-<div id="recording">Loading recorded attempts… Enable JavaScript to explore the drill.</div>
+<div id="recording" data-rules="{{.}}">Loading recorded attempts… Enable JavaScript to explore the drill.</div>
 <script type="module" src="/history/app.js"></script>
 <footer>Choose a chart interval to compare destinations. Select a failure cause to filter attempts, then expand a row for evidence. Receiver effects cover the whole operation.</footer>
 </main></html>

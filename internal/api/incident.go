@@ -219,3 +219,9 @@ func describeIncidentOutcome(destination, cause string, count int) string {
 		return fmt.Sprintf("%s responded with HTTP %s on %s.", destination, strings.TrimPrefix(cause, "http_"), attempts)
 	}
 }
+
+// RecordedFindings runs the same deterministic rules without consulting a model.
+func RecordedFindings(attempts []store.IncidentAttempt) json.RawMessage {
+	data, _ := json.Marshal(summarizeIncidentAttempts(attempts))
+	return data
+}

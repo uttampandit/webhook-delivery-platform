@@ -19,5 +19,6 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=build /monitor /monitor
 COPY migrations/ /migrations/
 COPY --from=web-build /src/web/dist/hosted/ /hosted/
+COPY web/src/hosted/drill.v1.json /hosted/drill.v1.json
 USER 10001:10001
 ENTRYPOINT ["/monitor", "serve"]

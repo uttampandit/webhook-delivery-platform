@@ -88,7 +88,7 @@ func walkthrough(scenario string) (example, error) {
 }
 
 func (d *dashboard) routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /history", func(w http.ResponseWriter, r *http.Request) { renderPublic(w, "history", nil) })
+	mux.HandleFunc("GET /history", func(w http.ResponseWriter, r *http.Request) { renderPublic(w, "history", d.rules) })
 	for _, file := range []string{"app.js", "app.css"} {
 		mux.HandleFunc("GET /history/"+file, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Cache-Control", "no-cache")

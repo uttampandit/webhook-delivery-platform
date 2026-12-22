@@ -147,6 +147,14 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	var dashboard dashboard
+	raw, err := os.ReadFile("/hosted/drill.v1.json")
+	if err != nil {
+		return err
+	}
+	dashboard.rules, err = drillRules(raw)
+	if err != nil {
+		return err
+	}
 	if err := dashboard.refresh(ctx, pool); err != nil {
 		return err
 	}
