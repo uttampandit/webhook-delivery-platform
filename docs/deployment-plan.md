@@ -1,6 +1,6 @@
 # Portfolio deployment plan
 
-[**CI Watch is deployed**](https://ci-watch-uttampandit.onrender.com/) on Render Free, Neon Free and Upstash QStash Free. Target ₹0 per month with no card or paid upgrades. The full webhook demo stays local. No cloud account or schedule is required by normal startup or CI.
+[**CI Watch is deployed**](https://ci-watch-uttampandit.onrender.com/) on Render Free, Neon Free and Upstash QStash Free. Target ₹0 per month with no card or paid upgrades. The hosted [delivery playground](unified-app.md) uses simulated responses. The full webhook engine stays local. No cloud account or schedule is required by normal startup or CI.
 
 ## One collection every 30 minutes
 

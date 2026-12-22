@@ -9,6 +9,12 @@ check() {
 }
 check GET /health 200
 check GET / 200
+check GET /playground 200
+check GET /playground/timeout 200
+check GET /playground/exhausted 200
+check GET /playground/replay 200
+check POST /playground/replay 405
+curl -fsS --max-time 15 "$base/playground/replay" | grep -q 'notify-1042'
 check POST /collect 401
 check GET /metrics 404
 check GET /v1/events 404

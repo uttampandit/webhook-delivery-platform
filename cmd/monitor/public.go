@@ -139,12 +139,15 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	var body bytes.Buffer
-	if err := view.Execute(&body, struct {
+	renderPublic(w, "monitor", struct {
 		*snapshot
 		Fresh int
 		State func(sourceRow) string
-	}{p, fresh, state}); err != nil {
+	}{p, fresh, state})
+}
+func renderPublic(w http.ResponseWriter, name string, data any) {
+	var body bytes.Buffer
+	if err := view.ExecuteTemplate(&body, name, data); err != nil {
 		w.WriteHeader(500)
 		return
 	}

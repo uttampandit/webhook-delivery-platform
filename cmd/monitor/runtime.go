@@ -151,7 +151,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("GET /{$}", &dashboard)
+	dashboard.routes(mux)
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
 	gate := make(chan struct{}, 1)
 	mux.Handle("POST /collect", trigger{"https://" + host + "/collect", keys, time.Now, func(c context.Context, slot time.Time) error {

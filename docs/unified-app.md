@@ -1,0 +1,52 @@
+# One hosted webhook application
+
+## What a visitor should understand in two minutes
+
+A store has accepted an order. Fulfillment acknowledges it, but the notification service is down. Follow the two independent deliveries. See why one retries, why the same operation ID matters if an acknowledgment disappears, and what an operator can safely replay. Then open a real CI failure, inspect the infrastructure evidence and follow an eligible alert through the same delivery engine.
+
+Keep [one bookmarked URL](https://ci-watch-uttampandit.onrender.com/) and one navigation bar. Label each screen **Live snapshot**, **Recorded drill** or **Simulation**. The public monitor and playground are the first release. Owner access, live hosted delivery and interactive investigation details have separate acceptance checks below. The [existing local dashboard](monitoring.md) stays usable throughout.
+
+## Hosting and cost envelope
+
+Use the existing Render Free web service in Singapore, dedicated Neon project and one signed EU QStash schedule. No new account, payment method, laptop dependency, keep-alive, paid inference or external destination. Recheck the account dashboards before enabling write traffic. Prices and quotas can change.
+
+| Resource | Working estimate and limit | Operating decision |
+|---|---|---|
+| [Render Free](https://render.com/docs/free) | 750 hours per workspace per month. 48 wakes/day × 16 minutes × 31 days ≈ 397 hours before visits and retries. Idle services sleep after 15 minutes. | One process. Serve static assets and cached snapshots from memory. Cold starts and occasional routing errors are possible. Check other services, build minutes and bandwidth too. |
+| [Neon Free](https://neon.com/pricing) | 100 CU-hours per project per month. At 0.25 CU for six minutes per wake, the baseline is 37.2 CU-hours. | No database polling between rounds. Lazy owner queries. Measure storage growth, connection count and real compute before expanding access. |
+| [QStash Free](https://upstash.com/pricing/qstash) | 48 scheduled deliveries daily or 144 with two retries each, out of 1,000 daily. | Keep the existing 07/37 UTC signed POST, 5-minute timeout and slot lock. No second schedule. |
+| GitHub | Five workflow lists each round plus capped details, 40 requests/hour in total. | Keep the public-read token server-side. Honor backoff. Show incomplete sources and last successful scan. |
+
+Review actual usage weekly and after any public demo. At 70% projected monthly compute or bandwidth, disable new private drills first. At 80% projected consumption or storage, pause collection and investigate. Suspend the service if visitor traffic threatens shared limits. These are manual safeguards until automated checks are verified. A free service cannot promise uninterrupted availability. See the [recovery runbook](deployment-plan.md#activation-and-recovery).
+
+## Delivery sequence
+
+Every card gets focused tests, full local verification for application changes, a fast-forward push and GitHub Actions verification on that commit. Manually deploy only a green revision. Check small and large screens, keyboard access, direct links, cold starts and route isolation before advancing. Roll back to the last compatible image if a gate fails. Keep migrations additive.
+
+### 56 · Shared shell and failure playground
+
+Keep the live snapshot at / and link /playground in both directions. Use a fixed order, two independent receivers and the existing Go retry policy. Let visitors compare transient 503s, a lost response after commit and an exhausted operation followed by replay. Explain what the sender knows and what is assumed in the example. No user payloads, credentials, background work, external requests or persistent data. Verify exact counts, retry delays, operation identity, safe navigation and the old monitor smoke checks.
+
+### 57 · Bring delivery activity and history online
+
+Extract the original delivery cards, time window, attempt list and detail panel from the React dashboard behind a data interface. Bundle the built assets in the same image and use a same-origin, read-only data adapter. Generate a versioned fixture from an isolated real worker outage drill. Preserve relative time, attempts, operation IDs and recorded effects. Replace private IDs and strip raw payloads, URLs, headers and secrets. Link the playground to the matching recorded example and label its source. Verify that chart totals reconcile with attempt rows, filters work on mobile, and sample browsing makes no API writes or database calls.
+
+### 58 · Live investigations and Explain incident
+
+Extend the cached snapshot with bounded, sanitized evidence for recent failed runs. Reuse the investigation components. Show failed step, timing, component, later rerun, missing coverage and original public links. Include a clearly labeled example when no real finding exists. Use the existing deterministic rules for delivery explanations with numbered evidence links. A missing acknowledgment leaves the outcome uncertain. Distinguish correlation from proof. Test stale feeds, equal IDs across providers, missing components, unsafe text and zero failures. Keep Ollama local and do not send private records to a model.
+
+### 59 · Join monitoring and delivery
+
+Process eligible first-party intents after collection. Keep external repositories comparison-only. Use separate cloud signing keys and fixed loopback-only receivers with no public control routes. Seed a dedicated hosted registry without copying local credentials. Preserve atomic acceptance, stable request bytes, tenant scoping, leases, fencing and receiver-side deduplication. Run a bounded worker during active rounds, stop before the HTTP deadline and resume durable work on the next wake. Keep the alert, event, operation, attempts and inbox receipt linked. Delayed retries may wait 30 minutes. Test response loss, process death, duplicated schedules, superseded findings and one receipt after replay. No real email or chat delivery.
+
+### 60 · Private owner dashboard
+
+Serve the original dashboard under /operator with a separate server-side authentication boundary. Use an owner-only sign-in, server-side expiring sessions, Secure HttpOnly SameSite cookies, CSRF checks, logout, login throttling and no shared browser API token. Scope queries to the configured tenant. Cache no private responses. Initially enable reads only. Test unauthenticated access, expired sessions, cross-tenant identifiers, cross-origin requests and accidental secret exposure in bundles, logs and links. Keep metrics and receiver controls private.
+
+### 61 · Private execution and replay
+
+Enable authenticated predefined order scenarios and dead-delivery replay only after the read boundary passes. Require a fresh idempotency key per intentional action and reuse it after an uncertain response. Check expected cycle, quotas and audit history. Start with one active drill, ten drills per day and fixed synthetic destinations. Reject arbitrary URLs, templates and unbounded payloads. Preserve delivery history and deduplication keys. Use a kill switch for new work. Test five-attempt exhaustion, concurrent replay, receiver timeout, independent progress, sleep and restart. Verify anonymous visitors cannot trigger a real operation.
+
+### 62 · Architecture and launch review
+
+Make the journey visible from source to finding, outbox, event, delivery, attempt and receipt. Highlight the selected step with a plain-language explanation and a link to its evidence. Include a two-minute guided tour, a mobile path and a no-login public link. Verify the actual schedule across idle wake-ups, a backup restore into an isolated target, compatible rollback, credential rotation, resource usage and security boundaries. Update the README with what is operational and what remains simulated. Keep Task 52's measured pilot separate until there are 14 days of reviewed observations. Never count simulated traffic or monitored repositories as adoption.
